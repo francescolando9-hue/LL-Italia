@@ -12,6 +12,8 @@ const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4, useGr
 const CON_UNITA = /(\d) +(?=(?:mm|cm|dm|m|km|mq|mc|m²|m³|ml|lt?|cl|kg|g|t|kn|mpa|w|kw|v|hz|bar|pz|°c?|%)(?![\p{L}\p{N}]))/giu;
 export const unitaAttaccate = testo => String(testo).replace(CON_UNITA, '$1\u00a0').replace(/(\d) +([×x]) +(?=\d)/giu, '$1\u00a0$2\u00a0');
 
+// Il numero senza unità, dove l'unità sta altrove.
+export const soloNumero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.format(n) : '—');
 export const QUANTITA_NON_INDICATA = 'Quantità non indicata';
 // Il nome senza numero: «anche in sacchi».
 export const nomeUnita = unita => PLURALI.get(unita) || unita;

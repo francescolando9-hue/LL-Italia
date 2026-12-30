@@ -55,7 +55,7 @@
 }
 a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-corpo-riga { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
-.mg-tit { font-size: 17px; font-weight: 600; }
+.mg-tit { font-size: 17px; font-weight: 600; overflow-wrap: break-word; }
 .mg-sec { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .mg-tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }

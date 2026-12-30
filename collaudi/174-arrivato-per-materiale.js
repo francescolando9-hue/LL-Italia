@@ -57,7 +57,10 @@ module.exports = {
     let inVista = somme;
     let rifiuto = null;
     const altro = flow.stato.risposte;
-    flow.stato.risposte = async (d, n, url) => (url.startsWith('/magazzino') && d && d.azione === 'materiali'
+    let perData = null;
+    flow.stato.risposte = async (d, n, url) => (perData && url.startsWith('/magazzino') && d && d.azione === 'arrivato'
+      ? { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString(), carichi: perData } }
+      : url.startsWith('/magazzino') && d && d.azione === 'materiali'
       ? rifiuto || { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', letto: new Date().toISOString(), ...inVista } } : altro(d, n, url));
 
     const VISTA = '#/magazzino/MNG/arrivato?per=materiale';
@@ -65,7 +68,7 @@ module.exports = {
     const testo = (p, sel) => p.$eval(sel, x => x.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
     const collegati = p => p.waitForSelector('a[data-apre-bolla]', { timeout: 8000 }).catch(() => {});
     const diLato = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    const FRASE = 'È il materiale arrivato, non la giacenza: ciò che è stato usato, reso o spostato non è tolto.';
+    const FRASE = 'È il materiale arrivato, non la giacenza: usato, reso e spostato non sono tolti.';
     const F = await banco.dispositivo('F', PC);
     const L = await banco.dispositivo('L', TELEFONO);
     const T = await banco.dispositivo('T', STRETTO);
@@ -220,12 +223,30 @@ module.exports = {
       rifiuto = r;
       await vai(L, VISTA, '.mg-mat-info, .mg-avviso');
       const detto = await testo(l, '.mg-mat-info');
-      registro.controlla(`${nome}: la frase, senza «avvisa Francesco»`, detto === 'I totali per materiale non sono ancora disponibili. Le singole righe sono in «Per data» ›.', detto);
+      registro.controlla(`${nome}: la frase, senza «avvisa Francesco»`, detto === 'Totali per materiale non ancora disponibili: le singole righe sono in «Per data» ›.', detto);
       await l.click('.mg-mat-via', { timeout: 3000 }).catch(() => {});
       await l.waitForSelector('.mg-riga[data-carico]', { timeout: 8000 }).catch(() => {});
       registro.controlla(`${nome}: «Per data» si apre`, (await testo(l, '.mg-linguetta[aria-current]')) === 'Per data' && (await l.$$('.mg-riga[data-carico]')).length > 0);
     }
     rifiuto = null;
+
+    registro.titolo('7 bis «Per data»: le quantità scritte come in «Per materiale»');
+    const caricoData = (id, articolo, quantita, unita) => ({ id, idClient: `prova-${id}`, articolo, quantita, unita, fornitore: 'Alfa Laterizi srl', idFornitore: 41, bolla: `N${id}`, fase: 'Murature', natura: 'Materiale', arrivato: '2026-12-08' });
+    perData = [caricoData(801, 'Colla per blocchi', 140, 'sacco'), caricoData(802, 'Paraspigoli zincati', null, 'pz'), caricoData(803, 'Sabbia lavata', 0.1234, 'm³'), caricoData(804, 'Elettroventilatore precablato', null, 'pz')];
+    const ATTESE = '140 sacchi|Quantità non indicata|0,1234 m³|Quantità non indicata';
+    await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
+    const daPc = await f.$$eval('.mg-arr-riga .mg-arr-quanto', x => x.map(q => q.textContent.replace(/\s+/g, ' ')).join('|'));
+    registro.controlla('da PC', daPc === ATTESE, daPc);
+    for (const [nome, d] of [['390', L], ['360', T]]) {
+      await vai(d, '#/magazzino/MNG/arrivato', '.mg-riga[data-carico]');
+      const q = await d.pagina.$$eval('.mg-riga[data-carico]', x => x.map(r => {
+        const n = r.querySelector('.mg-q'); const t = r.querySelector('.mg-tit'); const a = n.getBoundingClientRect(); const b = r.getBoundingClientRect();
+        const testo = document.createRange(); testo.selectNodeContents(t);
+        return { testo: n.textContent.replace(/\s+/g, ' '), dentro: a.right <= b.right + 0.5 && a.height < 40 && testo.getBoundingClientRect().right <= a.left };
+      }));
+      registro.controlla(`al telefono, ${nome}: le stesse scritte, su una riga, che non coprono il nome`, q.map(x => x.testo).join('|') === ATTESE && q.every(x => x.dentro) && await diLato(d.pagina) <= 0, JSON.stringify(q));
+    }
+    perData = null;
 
     registro.titolo('8 Larghezze e tema scuro');
     for (const larga of [1024, 1920]) {

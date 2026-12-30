@@ -108,7 +108,7 @@ export function filtraMateriali(dati, filtri) {
 }
 
 // --- I testi (decisioni del Designer, 30/12/2026) ----------------------------------------------------
-export const SCRITTA_ARRIVATO = 'È il materiale arrivato, non la giacenza: ciò che è stato usato, reso o spostato non è tolto.';
+export const SCRITTA_ARRIVATO = 'È il materiale arrivato, non la giacenza: usato, reso e spostato non sono tolti.';
 export const VUOTO = 'Ancora niente di arrivato in questo cantiere.';
 export const SOLO_PRESTAZIONI_ARRIVATE = 'Nessun materiale arrivato in questo cantiere: finora solo trasporti, lavorazioni o noleggi.';
 const righeDi = n => `${n} ${n === 1 ? 'riga' : 'righe'}`;
@@ -125,7 +125,8 @@ export function avvisi(g) {
   ].filter(Boolean);
 }
 // Le righe di una natura che non si conosce: fuori dai totali, e lo si dice.
-export const fraseFuori = ({ altre }) => (!altre ? '' : `${altre === 1 ? '1 riga arrivata non è' : `${altre} righe arrivate non sono`} in questi totali, perché non si sa se ${altre === 1 ? 'è' : 'sono'} materiale: ${altre === 1 ? 'è' : 'sono'} in «Per data».`);
+export const fraseFuori = ({ altre }) => (!altre ? '' : altre === 1 ? '1 riga fuori dai totali, perché forse non è materiale: è in «Per data».'
+  : `${altre} righe fuori dai totali, perché forse non sono materiale: sono in «Per data».`);
 export function fraseVuoto(conteggio) {
   if (conteggio.altre > 0) return fraseFuori(conteggio);
   return conteggio.totale > 0 ? SOLO_PRESTAZIONI_ARRIVATE : VUOTO;

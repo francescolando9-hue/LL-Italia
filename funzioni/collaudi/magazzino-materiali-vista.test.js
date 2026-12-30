@@ -134,8 +134,8 @@ test('5 nature che non si conoscono: si dicono, e «niente di arrivato» non si 
   assert.doesNotMatch(fraseVuoto(sola.conteggio), /Ancora niente/);
   assert.match(fraseVuoto(sola.conteggio), /«Per data»/);
   const insieme = await pronti([...RIGHE, strana, { ...strana, Id: 41 }]);
-  assert.match(fraseFuori(insieme.conteggio), /^2 righe arrivate non sono in questi totali/);
-  assert.match(fraseFuori(sola.conteggio), /^1 riga arrivata non è in questi totali/);
+  assert.match(fraseFuori(insieme.conteggio), /^2 righe fuori dai totali/);
+  assert.match(fraseFuori(sola.conteggio), /^1 riga fuori dai totali/);
   assert.equal(fraseFuori((await pronti()).conteggio), '');
   assert.equal(fraseVuoto((await pronti([])).conteggio), 'Ancora niente di arrivato in questo cantiere.');
   assert.match(fraseVuoto((await pronti(RIGHE.filter(r => r.Id >= 30))).conteggio), /finora solo trasporti, lavorazioni o noleggi/);

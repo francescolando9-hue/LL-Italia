@@ -20,6 +20,7 @@
 // nella vista). Le bolle non hanno il fornitore: si legano ai carichi con la
 // chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
 import { scappaHtml } from '../../core/impostazioni.js';
+import { conUnita, soloNumero } from '../../core/unita.js';
 import { pillolaStato } from './stati.js';
 
 const e = scappaHtml;
@@ -33,8 +34,8 @@ export const fornitoreHtml = (commessa, nome, id) => (id
   ? `<a class="mg-vai-fornitore" href="${via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)} ›</a>` : e(nome));
 export const SENZA_FORNITORE = 'Fornitore non indicato';
 export const SENZA_SETTIMANA = 'senza';
-const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
-const numero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.format(n) : '—');
+// «140 sacchi» in riga; una quantità che manca si dice, in grigio e senza grassetto.
+export const quantoHtml = (n, unita, classe = 'mg-arr-quanto') => `<span class="${classe}${typeof n === 'number' ? '' : ' mg-mat-senza-q'}">${e(conUnita(n, unita))}</span>`;
 const dataIt = g => (/^\d{4}-\d{2}-\d{2}/.test(String(g || '')) ? `${g.slice(8, 10)}/${g.slice(5, 7)}/${g.slice(0, 4)}` : '');
 const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
@@ -320,7 +321,7 @@ function sommario(b) {
 
 // «40 con fase da confermare»: la quantità arrivata la cui fase è solo proposta dal giro.
 export function fraseFaseDaConfermare(m) {
-  return m.quantitaDaConfermare > 0 ? `${numero(m.quantitaDaConfermare)} con fase da confermare` : 'fase da confermare';
+  return m.quantitaDaConfermare > 0 ? `${soloNumero(m.quantitaDaConfermare)} con fase da confermare` : 'fase da confermare';
 }
 
 function materiali(b) {
@@ -328,7 +329,7 @@ function materiali(b) {
   if (b.materiali.length === 0) return `<p class="mg-pf-niente">${e(nessunMateriale(b.tutti.materiali.length))}</p>`;
   return `<div class="mg-righe">${b.materiali.map(m => `<div class="mg-riga mg-pf-riga" data-materiale="${e(m.articolo)}"><span class="mg-corpo-riga"><span class="mg-tit">${e(m.articolo || '—')}</span>
     <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span>
-    <b class="mg-q">${e(numero(m.quantita))} ${e(m.unita)}</b></div>`).join('')}</div>`;
+    ${quantoHtml(m.quantita, m.unita, 'mg-q')}</div>`).join('')}</div>`;
 }
 
 // Consegnato oltre l'ordinato: pillola «Oltre l'ordinato» accanto ad «Arrivato», come «In ritardo» (Designer, 20/12/2026, n. 35):
@@ -341,7 +342,7 @@ function eccessoRiga(r) {
 function righeOrdine(o) {
   if (o.righe.length === 0) return '<p class="mg-pf-niente">Quest\'ordine non ha righe.</p>';
   return o.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · residuo <b>${e(numero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
+    <span class="mg-sec">${e(soloNumero(r.arrivata))} di ${e(soloNumero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · residuo <b>${e(soloNumero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
 }
 
 // --- «Passata»: una regola sola per «Per fornitore» e «Ordini aperti» -----------------

@@ -2,8 +2,8 @@
 // telefono righe che si aprono. I conti stanno in materiali.js.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { etichettaFase } from '../../core/fasi.js';
-import { conUnita, unitaAttaccate } from '../../core/unita.js';
-import { fornitoreHtml, numeroBolla, fotoDelleBolle, senzaFoto, giornoDiRoma, SENZA_FORNITORE } from './fornitori.js';
+import { unitaAttaccate } from '../../core/unita.js';
+import { fornitoreHtml, numeroBolla, fotoDelleBolle, senzaFoto, giornoDiRoma, quantoHtml, SENZA_FORNITORE } from './fornitori.js';
 import {
   prepara, filtraMateriali, consegneDi, avvisi, fraseVuoto, fraseFuori, fraseNessuno, quandoCorto, SENZA_FASE, SENZA_FILTRI, SCRITTA_ARRIVATO,
 } from './materiali.js';
@@ -13,7 +13,7 @@ const TITOLI = { materiale: 'Materiale', minuto: 'Materiale minuto' };
 const fase = codice => (codice ? etichettaFase(codice) || codice : '');
 const quando = giorno => quandoCorto(giorno, giornoDiRoma(new Date().toISOString()).slice(0, 4));
 const titolo = (testo, n) => `<div class="mg-scheda-testa"><h2>${e(testo)} <span class="mg-mat-n">· ${n}</span></h2></div>`;
-const quantitaHtml = (n, unita, classe = '') => `<span class="mg-mat-q${typeof n === 'number' ? '' : ' mg-mat-senza-q'} ${classe}">${e(conUnita(n, unita))}</span>`;
+const quantitaHtml = (n, unita, classe = '') => quantoHtml(n, unita, `mg-mat-q ${classe}`);
 const avviso = a => `<span class="mg-mat-avviso${a.tipo === 'incompleto' ? ' mg-mat-incompleto' : ''}">${e(a.testo)}</span>`;
 // La riga da cui si leggono numero e foto: la prima con la chiave di una foto.
 const dellaBolla = righe => righe.find(r => r.idClient && !senzaFoto(r)) || righe.find(r => r.bolla) || righe[0];
