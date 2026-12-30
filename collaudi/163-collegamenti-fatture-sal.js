@@ -183,6 +183,24 @@ module.exports = {
       const titolo = await testo(p, '#sal-titolo');
       const hS = await href(p, '#sal-titolo a');
       registro.controlla('conteggio: la commessa del titolo porta allo Storico del cantiere', /^#\/sal\/storico\?cantiere=[A-Z0-9.]+$/.test(hS) && titolo.includes(decodeURIComponent(hS.split('=')[1])), `${titolo} · ${hS}`);
+      // Dove il testo ha uno spazio fra due pezzi (il collegamento, «n. 2»), a video ci dev'essere: da PC il titolo è un flex, che li toglie.
+      const attaccati = await p.$eval('#sal-titolo', h => {
+        const giro = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+        const pezzi = [];
+        while (giro.nextNode()) if (giro.currentNode.data.trim()) pezzi.push(giro.currentNode);
+        const lettera = (n, i) => { const x = document.createRange(); x.setStart(n, i); x.setEnd(n, i + 1); return x.getBoundingClientRect(); };
+        const male = [];
+        for (let i = 1; i < pezzi.length; i += 1) {
+          const [su, giu] = [pezzi[i - 1], pezzi[i]];
+          if (!/\s$/.test(su.data) && !/^\s/.test(giu.data)) continue;
+          const nesso = su.parentElement.closest('a');
+          const fine = nesso ? nesso.getBoundingClientRect() : lettera(su, su.data.trimEnd().length - 1);
+          const inizio = lettera(giu, giu.data.length - giu.data.trimStart().length);
+          if (Math.abs(fine.top - inizio.top) < 8 && inizio.left - fine.right < 3) male.push(`${su.data}|${giu.data} ${(inizio.left - fine.right).toFixed(1)} px`);
+        }
+        return { quanti: pezzi.length, male };
+      });
+      registro.controlla('conteggio: gli spazi del titolo si vedono, anche da PC', attaccati.quanti >= 3 && attaccati.male.length === 0, JSON.stringify(attaccati));
       await clic(p, '#sal-titolo a');
       await p.waitForSelector('#sal-tabella tbody tr', { timeout: 10000 }).catch(() => {});
       registro.controlla('lo Storico si apre filtrato, col conteggio', await hash(p) === hS && await p.$$eval('#sal-tabella tbody tr', x => x.length).catch(() => 0) > 0, await hash(p));

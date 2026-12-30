@@ -571,7 +571,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
     el.querySelector('#sal-briciole').innerHTML = briciole(dove, q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA, fornitore(c));
-    el.querySelector('#sal-titolo').innerHTML = numeroUnito(titolo);
+    // Un solo contenitore: da PC il titolo è un flex, e fra un pezzo e l'altro toglie gli spazi.
+    el.querySelector('#sal-titolo').innerHTML = `<span>${numeroUnito(titolo)}</span>`;
     // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
     const largo = conCorrezioni() && pc;
     // «Il nostro SAL» ha dieci colonne (Scala, Piano, Alloggio, Fase…): da PC sta
