@@ -372,8 +372,9 @@ export function bloccoInvio(sezione, x, {
       return;
     }
     if (!sezione.isConnected) return;
-    // L'invio è già richiesto: non c'è niente da annullare, si rilegge e si mostra com'è.
-    if (gia) { fase = 'riposo'; ridisegna(); return; }
+    // L'invio è già richiesto: non c'è niente da annullare, si rilegge e si mostra com'è. Fino ad allora resta la
+    // rotellina: la verifica a tempo non deve dire «PDF non inviato».
+    if (gia) { ridisegna(); return; }
     sospeso = await ricorda(x, { ancora: s.caso === 'inviato', conNota: Boolean(notaScritta.trim()) });
     if (!sezione.isConnected) { dimentica(sospeso); return; }
     notaSaputa = true;

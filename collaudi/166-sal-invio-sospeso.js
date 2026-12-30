@@ -31,7 +31,9 @@
 //      manda senza nota (rosso su d2b007c);
 //  17  uscita e rientro nei 5 secondi, poi il verde: l'invio di prima parte con la sua nota, e nessuna frase falsa
 //      (rosso su d2b007c);
-//  18  memoria del dispositivo piena, pagina nascosta, invio perso: dice «PDF non inviato» (rosso su d2b007c).
+//  18  memoria del dispositivo piena, pagina nascosta, invio perso: dice «PDF non inviato» (rosso su d2b007c);
+//  19  passo 4, risposta persa ma richiesta arrivata, e il verde premuto a ridosso dei 15 secondi con la rete lenta: si
+//      passa a «Parte …» senza dire «PDF non inviato» (rosso su 7776d3c).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -73,7 +75,9 @@ module.exports = {
     let perdiRisposta = false; // l'invio si scrive, la risposta no
     let guasto = false; // la lettura dei SAL emessi non riesce
     let chiamate = 0; // gli `invia` veri arrivati al server
+    let lento = 0; // millisecondi in più per ogni risposta del SAL
     flow.stato.risposte = async (dati, _n, url) => {
+      if (lento && url.startsWith('/sal')) await new Promise(ok => { setTimeout(ok, lento); });
       if (guasto && url.startsWith('/sal') && dati.azione === 'emessi') { letture += 1; return { stato: 502, corpo: { esito: 'errore_lista' } }; }
       if (url.startsWith('/sal')) {
         if (dati.azione === 'invia' && !(dati.parametri || {}).controlla) {
@@ -436,6 +440,31 @@ module.exports = {
     await visibile('visible');
     const detta18 = await avviso(40000);
     registro.controlla('dice che il PDF non è inviato, e nessuna chiamata', /non inviato/.test(detta18) && chiamate === 0, `${detta18} ${conti()}`);
+    registro.titolo('19 Passo 4: risposta persa, richiesta arrivata, tocco a ridosso dei 15 secondi');
+    await daCapo();
+    await f.goto(passo4);
+    await f.reload();
+    await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
+    await f.click('#sal-manda-subito');
+    await f.waitForSelector('#sal-invio-annullabile', { timeout: 15000 });
+    await f.waitForTimeout(400);
+    const premuto19 = await f.evaluate(k => Object.values(JSON.parse(localStorage.getItem(k)))[0].quando, CHIAVE);
+    await f.evaluate(() => {
+      const vera = window.fetch;
+      window.fetch = (u, o) => (o && o.keepalive ? Promise.reject(new TypeError('persa')) : vera(u, o));
+      window.frasiViste = [];
+      new MutationObserver(() => { const a = document.querySelector('#sal-invio-avviso'); if (a) window.frasiViste.push(a.innerText); }).observe(document.body, { childList: true, subtree: true });
+    });
+    await visibile('hidden');
+    richieste.push({ ID: 9702, Title: alfa3, Tipo: 'InviaSal', Richiesta: new Date().toISOString(), Stato: 'Nuova' });
+    await visibile('visible');
+    lento = 1500;
+    await f.waitForTimeout(Math.max(0, premuto19 + 14300 - Date.now()));
+    await f.click('#sal-manda-subito');
+    const partita19 = await attendiStato('aperta', 20000);
+    lento = 0;
+    const viste19 = await f.evaluate(() => window.frasiViste);
+    registro.controlla('passa a «Parte …», nessuna frase falsa, nessuna chiamata', partita19 && viste19.length === 0 && chiamate === 0, `${JSON.stringify([...new Set(viste19)])} ${conti()}`);
     await t.contesto.close();
   },
 };
