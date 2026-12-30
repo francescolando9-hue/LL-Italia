@@ -347,7 +347,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-bol-vie { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; row-gap: 8px; }
 .mg-bol-dentro .mg-foto-riga { display: flex; justify-content: center; background: none; padding: 8px 0 4px; }
 /* «Ordini aperti» da PC (30/12/2026): la tabella di «Bolle» con le sue colonne. */
-.mg-o-quando { width: 128px; }
+.mg-o-quando { width: 152px; }
 .mg-o-consegna { width: 208px; }
 .mg-ord-consegna { white-space: nowrap; }
 /* La pillola non sposta la data: stessa altezza delle date senza pillola. */
