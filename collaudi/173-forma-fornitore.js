@@ -48,11 +48,12 @@ module.exports = {
     const altro = flow.stato.risposte;
     let guastoBolle = false;
     let senzaDate = false;
+    let unaSenzaData = false;
     flow.stato.risposte = async (d, n, url) => {
       const azione = url.startsWith('/magazzino') && d && d.azione;
       const corpo = { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString() };
       if (azione === 'bolle') return guastoBolle ? { stato: 500, corpo: { esito: 'errore' } } : { stato: 200, corpo: { ...corpo, bolle: BOLLE } };
-      if (azione === 'ordini') return { stato: 200, corpo: { ...corpo, ordini: ORDINI.map(o => (senzaDate ? { ...o, consegnaPrevista: null } : o)) } };
+      if (azione === 'ordini') return { stato: 200, corpo: { ...corpo, ordini: ORDINI.map(o => (senzaDate || (unaSenzaData && o.id === 704) ? { ...o, consegnaPrevista: null } : o)) } };
       if (azione === 'arrivato') return { stato: 200, corpo: { ...corpo, carichi: CARICHI } };
       return altro(d, n, url);
     };
@@ -89,6 +90,8 @@ module.exports = {
       alfa.join('|') === ['Alfa Prova', '2', corta(1), '3 2 passate', '7'].join('|'), alfa.join('|'));
     const beta = await celle('Beta');
     registro.controlla('gli zeri tacciono; senza passate niente pillola', beta.join('|') === 'Beta Esempio|—|—|1|—', beta.join('|'));
+    const nota = await f.$eval('tr.mg-tr-fornitore[data-fornitore^="Alfa"] .mg-passata', x => x.title);
+    registro.controlla('la pillola dice su quanti: «2 passate su 3 ordini aperti»', nota === '2 passate su 3 ordini aperti', nota);
     const gamma = await celle('Gamma');
     registro.controlla('Gamma senza ordini: «—»', gamma[3] === '—', gamma.join('|'));
     const alte = await f.$$eval('tr.mg-tr-fornitore', x => x.map(r => Math.round(r.getBoundingClientRect().height)));
@@ -228,12 +231,19 @@ module.exports = {
     await f.fill('#mg-pf-cerca', 'calce');
     await f.waitForTimeout(80);
     registro.controlla('«calce» in quella settimana non c\'è', (await f.$$('tr.mg-tr-fornitore')).length === 0 && (await f.$('.mg-pf-nessuno')) !== null, await nomi(f));
-    registro.controlla('e lo dice: «Per «calce» nessun ordine nella settimana scelta.»',
-      await testo(f, '.mg-pf-nessuno') === 'Per «calce» nessun ordine nella settimana scelta.', await testo(f, '.mg-pf-nessuno'));
+    const gm = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
+    const da = lunedi(giornoFa(-5));
+    const a = new Date(Date.parse(`${da}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
+    const attesa = `Per «calce» nessun ordine nella settimana dal ${gm(da)} al ${gm(a)}. Si trova con «Tutte le settimane».`;
+    registro.controlla('e dice quale settimana', await testo(f, '.mg-pf-nessuno') === attesa, await testo(f, '.mg-pf-nessuno'));
     await f.fill('#mg-pf-cerca', 'inesistente');
     await f.waitForTimeout(80);
     registro.controlla('chi non c\'è in nessuna settimana: la frase di sempre',
       await testo(f, '.mg-pf-nessuno') === 'Nessun fornitore o materiale con «inesistente».', await testo(f, '.mg-pf-nessuno'));
+    await f.fill('#mg-pf-cerca', 'calce');
+    await f.selectOption('#mg-pf-settimana', '');
+    await f.waitForTimeout(80);
+    registro.controlla('tolta la settimana, la riga trovata si riapre', await aperte(f) === 'Alfa', await aperte(f));
     await f.fill('#mg-pf-cerca', '');
     await f.selectOption('#mg-pf-settimana', '');
     senzaDate = true;
@@ -242,6 +252,21 @@ module.exports = {
     registro.controlla('se nessun ordine ha la data non si mostra', (await S.pagina.$('#mg-pf-settimana')) === null);
     await S.contesto.close();
     senzaDate = false;
+    unaSenzaData = true;
+    const U = await banco.dispositivo('U', PC);
+    await pronta(U);
+    await apri(U.pagina, 'Beta');
+    const titoloBeta = await testo(U.pagina, '.mg-pf-sez-ordini .mg-bol-titolo');
+    registro.controlla('«senza consegna prevista» si dice una volta, nel titolo',
+      titoloBeta === 'Ordini aperti · 1 senza consegna prevista' && !/non indicata/.test(await testo(U.pagina, '.mg-bol-dentro')), titoloBeta);
+    await U.pagina.fill('#mg-pf-cerca', 'calce');
+    await U.pagina.selectOption('#mg-pf-settimana', { label: 'Senza data' });
+    await U.pagina.waitForTimeout(80);
+    const senza = await testo(U.pagina, '.mg-pf-nessuno');
+    registro.controlla('col filtro «Senza data» la frase lo dice',
+      senza === 'Per «calce» nessun ordine senza data prevista. Si trova con «Tutte le settimane».', senza);
+    await U.contesto.close();
+    unaSenzaData = false;
 
     registro.titolo('6 Al tocco');
     await pronta(G);

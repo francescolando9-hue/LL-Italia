@@ -34,10 +34,12 @@ const ORDINI = [
 ];
 const DI_ALFA = [0, 1, 2, 3, 4, 5, 6, 7, 90];
 const BOLLE = DI_ALFA.map((fa, i) => ({ id: i + 1, idClient: `prova-${i + 1}`, scattata: `${giornoFa(fa)}T09:00:00+01:00`, da: 'Caposquadra Uno', fase: '', righe: null, stato: 'Lavorata' }));
-const CARICHI = BOLLE.map(b => ({
+const CON_FOTO = BOLLE.map(b => ({
   id: b.id, idClient: b.idClient, articolo: 'Pezzo arrivato', quantita: 1, unita: 'pz', fornitore: 'Alfa Prova srl', idFornitore: 41,
   bolla: `N${b.id}`, fase: 'Murature', natura: 'Materiale', arrivato: b.scattata,
 }));
+// Di Gamma c'è il carico ma non la foto.
+const CARICHI = [...CON_FOTO, { ...CON_FOTO[0], id: 99, idClient: '', fornitore: 'Gamma Finta srl', bolla: 'SF1', arrivato: giornoFa(1) }];
 
 module.exports = {
   nome: 'La forma di «Magazzino › Ordini aperti» da PC: che cosa non risulta arrivato?',
@@ -48,10 +50,11 @@ module.exports = {
     const altro = flow.stato.risposte;
     let guasto = false;
     let guastoBolle = false;
+    let troncate = false;
     flow.stato.risposte = async (d, n, url) => {
       const azione = url.startsWith('/magazzino') && d && d.azione;
       const corpo = { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString() };
-      if (azione === 'bolle') return guastoBolle ? { stato: 500, corpo: { esito: 'errore' } } : { stato: 200, corpo: { ...corpo, bolle: BOLLE } };
+      if (azione === 'bolle') return guastoBolle ? { stato: 500, corpo: { esito: 'errore' } } : { stato: 200, corpo: { ...corpo, bolle: BOLLE, troncato: troncate } };
       if (azione === 'ordini') return { stato: 200, corpo: { ...corpo, ordini: ORDINI } };
       if (azione === 'arrivato') {
         if (guasto) return { stato: 500, corpo: { esito: 'errore' } };
@@ -102,7 +105,7 @@ module.exports = {
     registro.titolo('2 Ciò che dice la riga');
     await pronta(F);
     registro.controlla('date «GG/MM»; senza numero e senza consegna «—»', await cella(601, 1) === corta(2) && await cella(603, 3) === '—' && await cella(603, 5) === '—', `${await cella(601, 1)} · ${await cella(603, 3)}`);
-    registro.controlla('primo articolo non arrivato con la quantità, «+ 1 articolo», «1 di 3 arrivati»', await cella(601, 4) === 'Mattone inventato·10 pz+ 1 articolo1 di 3 arrivati', await cella(601, 4));
+    registro.controlla('primo articolo non arrivato con la quantità, «+ 1 articolo», «1 di 3 arrivati»', await cella(601, 4) === 'Mattone inventato·10 pz+ 1 articolo·1 di 3 arrivati', await cella(601, 4));
     registro.controlla('a zero righe complete il conto tace', await cella(602, 4) === 'Sacco di prova·4 pz', await cella(602, 4));
     registro.controlla('«Tutto arrivato», e «Oltre l’ordinato»', await cella(603, 4) === 'Tutto arrivato' && await cella(604, 4) === 'Tutto arrivato Oltre l’ordinato', `${await cella(603, 4)} · ${await cella(604, 4)}`);
     const passate = await f.$$eval('.mg-passata', x => x.map(p => `${p.closest('tr').dataset.ordine} ${p.textContent}`).join());
@@ -137,6 +140,10 @@ module.exports = {
     registro.controlla('una alla volta; le 5 più recenti, poi «e altre 3»', await aperte(f) === '604' && b.vie === 5 && b.testo.includes('e altre 3'), b.testo.slice(0, 200));
     await f.click('tr.mg-tr-ordine[data-ordine="602"] > td:nth-child(4)');
     registro.controlla('senza bolle dopo l\'ordine la frase', (await bolle()).testo.includes('Nessuna bolla registrata di questo fornitore dopo l\'ordine.'));
+    await f.click('tr.mg-tr-ordine[data-ordine="603"] > td:nth-child(4)');
+    const sf = await bolle();
+    registro.controlla('una bolla senza foto si conta: in testo, senza collegamento e senza «Nessuna»',
+      sf.vie === 0 && sf.testo.includes(`Bolla n. SF1 · ${corta(1)}`) && !sf.testo.includes('Nessuna bolla'), sf.testo.slice(-120));
     await f.click('tr.mg-tr-ordine[data-ordine="605"] > td:nth-child(4)');
     registro.controlla('un ordine senza righe lo dice', (await bolle()).testo.startsWith('Quest\'ordine non ha righe.'));
     await f.click('tr.mg-tr-ordine[data-ordine="606"] > td:nth-child(4)');
@@ -214,6 +221,18 @@ module.exports = {
     }
     guasto = false;
     guastoBolle = false;
+
+    registro.titolo('9 Elenco delle bolle troncato');
+    troncate = true;
+    const T = await banco.dispositivo('T', PC);
+    await pronta(T);
+    await T.pagina.click('tr.mg-tr-ordine[data-ordine="602"] > td:nth-child(4)');
+    await T.pagina.waitForTimeout(500);
+    const corta602 = await testo(T.pagina, '.mg-bol-dentro');
+    registro.controlla('senza bolle e con l\'elenco troncato dice «fra le più recenti»',
+      corta602.includes('Nessuna bolla registrata di questo fornitore dopo l\'ordine fra le più recenti.'), corta602.slice(-100));
+    await T.contesto.close();
+    troncate = false;
 
     registro.titolo('Console');
     registro.controllaConsole([F, L, G].flatMap(x => x.errori));

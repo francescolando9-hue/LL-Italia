@@ -172,6 +172,8 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
 //   perBolla:  id della bolla → { fornitori, idFornitori, carichi, ordini } (idFornitori: la chiave
 //              di ogni nome di `fornitori`, allo stesso posto; 0 se manca)
 //   perOrdine: id dell'ordine → le bolle del suo fornitore, dalla più recente
+//   senzaFotoPerOrdine: id dell'ordine → le bolle del suo fornitore di cui si hanno i carichi ma non
+//              una foto letta: { numero, arrivato }, una per numero e giorno.
 export function legami({ ordini = [], carichi = [], bolle = [] }) {
   const ordiniDi = new Map();
   for (const o of ordini) {
@@ -208,7 +210,24 @@ export function legami({ ordini = [], carichi = [], bolle = [] }) {
     }
   }
   for (const l of perOrdine.values()) l.sort((x, y) => String(y.scattata || '').localeCompare(String(x.scattata || '')) || y.id - x.id);
-  return { perBolla, perOrdine };
+  // Una bolla su più foto ha più chiavi: se una è letta, la bolla c'è già.
+  const chiaveBolla = c => JSON.stringify([chiaveTesto(c.fornitore), chiaveTesto(c.bolla), String(c.arrivato || '').slice(0, 10)]);
+  const coperte = new Set(carichi.filter(c => c.bolla && c.idClient && perIdClient.has(c.idClient)).map(chiaveBolla));
+  const sciolte = new Map();
+  for (const c of carichi) {
+    const f = chiaveTesto(c.fornitore);
+    if (!f || (c.idClient && perIdClient.has(c.idClient)) || (!c.bolla && !c.idClient)) continue;
+    const k = c.bolla ? chiaveBolla(c) : `id:${c.idClient}`;
+    if (coperte.has(k)) continue;
+    if (!sciolte.has(f)) sciolte.set(f, new Map());
+    sciolte.get(f).set(k, { numero: c.bolla || '', arrivato: c.arrivato || '' });
+  }
+  const senzaFotoPerOrdine = new Map();
+  for (const o of ordini) {
+    const l = sciolte.get(chiaveTesto(o.fornitore));
+    if (l) senzaFotoPerOrdine.set(o.id, [...l.values()]);
+  }
+  return { perBolla, perOrdine, senzaFotoPerOrdine };
 }
 
 // Le settimane in ordine di data, «senza data» in fondo; nella settimana, per

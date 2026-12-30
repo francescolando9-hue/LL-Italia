@@ -262,6 +262,7 @@ function vista(el, sotto, parametri) {
         const leg = a && x ? legami(quale === 'bolle'
           ? { bolle: dati.bolle || [], carichi: a.carichi || [], ordini: x.ordini || [] }
           : { ordini: dati.ordini || [], carichi: a.carichi || [], bolle: x.bolle || [] }) : null;
+        if (leg && quale === 'ordini') leg.bolleTroncate = Boolean(x.troncato);
         if (ridisegna) ridisegna(leg);
         ritorno.riporta();
         return;
@@ -774,7 +775,8 @@ export const FRASI_FORNITORI = {
   vuoto: 'Nessun materiale arrivato e nessun ordine aperto per questo cantiere.',
   nessuno: cercato => `Nessun fornitore o materiale con «${cercato}».`,
   // La ricerca trova qualcosa, ma non in quella settimana: dire «nessuno» sarebbe falso.
-  nonInSettimana: cercato => `Per «${cercato}» nessun ordine nella settimana scelta.`,
+  nonInSettimana: (cercato, settimana) => `Per «${cercato}» nessun ordine ${settimana === SENZA_SETTIMANA ? 'senza data prevista'
+    : `nella ${etichettaSettimana(settimana).replace(/^S/, 's')}`}. Si trova con «Tutte le settimane».`,
   parziale: 'Dati parziali: alcuni elenchi sono più lunghi di quanto l\'app legge. Avvisa Francesco.',
   filtro: 'Consegna prevista',
   senzaData: 'Senza data',
@@ -783,7 +785,7 @@ export const FRASI_FORNITORI = {
 function nessunTrovato(blocchi, { cerca, settimana }) {
   const q = cerca.trim();
   const altrove = q && settimana && filtra(blocchi, { cerca }).length > 0;
-  return (altrove ? FRASI_FORNITORI.nonInSettimana : FRASI_FORNITORI.nessuno)(q);
+  return altrove ? FRASI_FORNITORI.nonInSettimana(q, settimana) : FRASI_FORNITORI.nessuno(q);
 }
 function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
   // Da PC le bolle possono mancare (lettura fallita): `risposte.bolle` è null.
@@ -852,7 +854,9 @@ export const FRASI_FORNITORI_PC = {
   ordini: 'Ordini aperti',
   passate: n => `${n} ${n === 1 ? 'passata' : 'passate'}`,
   consegna: quando => `consegna prevista ${quando}`,
-  senzaConsegna: 'consegna prevista non indicata',
+  // Si dice una volta, nel titolo: in riga si tace.
+  senzaConsegna: n => `${n} senza consegna prevista`,
+  passateSu: (n, tutti) => `${n} ${n === 1 ? 'passata' : 'passate'} su ${tutti} ${tutti === 1 ? 'ordine aperto' : 'ordini aperti'}`,
 };
 
 function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settimana, bolleLette, bolleTroncate, ritorno }) {
@@ -865,6 +869,8 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
   // materiale, che vale finché si cerca.
   let aperto = suo ? suo.nome : '';
   let trovato = null;
+  // La ricerca apre la riga finché chi guarda non la chiude o non ne sceglie una: anche se intanto non trova niente.
+  let segue = false;
   if (prima) {
     Object.assign(stato, { cerca: prima.cerca || '', settimana });
     Object.assign(ordine, prima.ordine);
@@ -873,7 +879,7 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
   campo.value = stato.cerca;
   if (sel) sel.value = stato.settimana;
   const inVistaAperto = () => (trovato === null ? aperto : trovato);
-  ritorno.stato = () => ({ cerca: stato.cerca, settimana: stato.settimana, aperto, daRicerca: trovato !== null, ordine: { ...ordine } });
+  ritorno.stato = () => ({ cerca: stato.cerca, settimana: stato.settimana, aperto, daRicerca: segue, ordine: { ...ordine } });
 
   const ultimoDi = b => b.tutti.materiali.reduce((u, m) => ((m.ultimo || '') > u ? m.ultimo : u), '');
   const cercato = () => chiaveTesto(stato.cerca);
@@ -908,7 +914,11 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     if (!b.ordini.length) return frase(nessunOrdine(b.tutti.ordini.length));
     const recenti = [...b.ordini].sort((x, y) => giorno(y.data).localeCompare(giorno(x.data)) || y.id - x.id);
     return recenti.map(o => `<div class="mg-pf-ord" data-ordine="${o.id}"><a class="mg-vai-ordine mg-link-cella" href="${ordineHref(commessa, o)}">Ordine del ${e(corta(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''} ›</a>
-      <span class="mg-sec">${e(o.consegnaPrevista ? FRASI_FORNITORI_PC.consegna(corta(o.consegnaPrevista)) : FRASI_FORNITORI_PC.senzaConsegna)}</span>${passata(o, oggi) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</div>`).join('');
+      ${o.consegnaPrevista ? `<span class="mg-sec">${e(FRASI_FORNITORI_PC.consegna(corta(o.consegnaPrevista)))}</span>` : ''}${passata(o, oggi) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</div>`).join('');
+  };
+  const titoloOrdini = b => {
+    const senza = b.ordini.filter(o => !o.consegnaPrevista).length;
+    return titolo(senza ? `${FRASI_FORNITORI_PC.ordini} · ${FRASI_FORNITORI_PC.senzaConsegna(senza)}` : FRASI_FORNITORI_PC.ordini);
   };
   const nomeBolla = x => {
     if (!x.numero && x.bolla) return FRASI_LEGAMI.vaiBolla(x.bolla);
@@ -919,11 +929,14 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     if (!bolleLette) return frase(FRASI_ORDINI.bolleNonLette);
     if (!bolle.length) return frase(FRASI_ORDINI.nessunaBollaSenzaData);
     const altre = bolle.length - BOLLE_IN_VISTA;
-    return `${titolo(FRASI_ORDINI.bolleSenzaData)}<div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(x => {
+    const voci = bolle.slice(0, BOLLE_IN_VISTA).map(x => {
       if (x.bolla) return `<a class="mg-pf-bolla mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, x.bolla)}" data-bolla="${x.bolla.id}">${e(nomeBolla(x))} ›</a>`;
       const perche = percheNonSiApre(x, bolleTroncate);
       return `<span class="mg-pf-bolla">${e(nomeBolla(x))}${perche ? ` <span class="mg-sec">${e(perche)}</span>` : ''}</span>`;
-    }).join('')}${altre > 0 ? `<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span>` : ''}</div>`;
+    });
+    // «e altre N» va a capo insieme all'ultima bolla, mai da sola.
+    if (altre > 0) voci.push(`<span class="mg-bol-coda">${voci.pop()}<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span></span>`);
+    return `${titolo(FRASI_ORDINI.bolleSenzaData)}<div class="mg-bol-vie">${voci.join('')}</div>`;
   };
   const materialiDentro = (b, perMateriale) => {
     if (b.soloPrestazioni) return frase(`${SOLO_PRESTAZIONI}.`);
@@ -948,11 +961,11 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     return `<tr data-fornitore="${e(b.nome)}" class="mg-arr-riga mg-tr-fornitore${su ? ' mg-aperta' : ''}">
     <td><span class="mg-bol-testo mg-pf-nome${b.senzaNome ? ' mg-non-letto' : ''}" title="${e(b.nome)}">${e(senzaForma(b.nome) || b.nome)}</span></td>
     <td>${conta(b.materiali.length, b.tutti.materiali.length)}</td><td class="mg-bol-quando">${corta(ultimoDi(b)) ? e(corta(ultimoDi(b))) : zero}</td>
-    <td class="mg-ord-consegna"><span class="mg-ord-data">${conta(b.ordini.length, b.tutti.ordini.length)}${passate ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_FORNITORI_PC.passate(passate))}</span>` : ''}</span></td>
+    <td class="mg-ord-consegna"><span class="mg-ord-data">${conta(b.ordini.length, b.tutti.ordini.length)}${passate ? `<span class="mg-in-ritardo mg-passata" title="${e(FRASI_FORNITORI_PC.passateSu(passate, b.tutti.ordini.length))}">${e(FRASI_FORNITORI_PC.passate(passate))}</span>` : ''}</span></td>
     <td>${bolle.length || zero}</td>
     <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="${id}"` : ''} aria-label="${e(`Dettaglio di ${b.nome}`)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su
       ? `<tr class="mg-tr-dentro mg-arr-dentro" id="${id}"><td colspan="6"><div class="mg-bol-dentro" data-fornitore="${e(b.nome)}">
-      <section class="mg-pf-sez-ordini" aria-label="Ordini aperti con ${e(b.nome)}">${titolo(FRASI_FORNITORI_PC.ordini)}${ordiniDentro(b)}</section>
+      <section class="mg-pf-sez-ordini" aria-label="Ordini aperti con ${e(b.nome)}">${titoloOrdini(b)}${ordiniDentro(b)}</section>
       <section class="mg-pf-sez-bolle" aria-label="Bolle di ${e(b.nome)}">${bolleDentro(bolle)}</section>
       <section class="mg-pf-sez-materiali" aria-label="Materiale arrivato da ${e(b.nome)}">${materialiDentro(b, perMateriale)}</section></div></td></tr>` : ''}`;
   };
@@ -995,20 +1008,25 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     const nome = r.dataset.fornitore;
     aperto = inVistaAperto() === nome ? '' : nome;
     trovato = null;
+    segue = false;
     disegna();
     if (!ev.detail) [...posto.querySelectorAll('tr.mg-tr-fornitore')].find(x => x.dataset.fornitore === nome)?.querySelector('.mg-apri')?.focus({ preventScroll: true });
   });
   campo.addEventListener('input', () => {
     stato.cerca = campo.value;
+    segue = Boolean(cercato());
     apriTrovato();
     disegna();
   });
   if (sel) sel.addEventListener('change', () => {
     stato.settimana = sel.value;
-    if (trovato !== null) apriTrovato();
+    if (segue) apriTrovato();
     disegna();
   });
-  if (prima && prima.daRicerca) apriTrovato();
+  if (prima && prima.daRicerca) {
+    segue = true;
+    apriTrovato();
+  }
   disegna();
   if (suo && !prima) inVista(() => posto.querySelector('tr.mg-tr-fornitore.mg-aperta'), 'start');
 }
@@ -1136,28 +1154,43 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     const complete = o.righe.length - mancanti.length;
     return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(r) ? ' mg-trovato' : ''}" title="${e(r.articolo || '')}">${vuoto(r.articolo)}</span><span aria-hidden="true">·</span><span class="mg-arr-quanto">${e(quantita(quanto))} ${e(r.unita)}</span>${mancanti.length > 1
       ? `<span class="mg-sec mg-arr-altri">+ ${plurale(mancanti.length - 1, 'articolo', 'articoli')}</span>` : ''}${complete
-      ? `<span class="mg-sec mg-arr-altri mg-ord-complete">${e(FRASI_ORDINI.complete(complete, o.righe.length))}</span>` : ''}${oltre}</span>`;
+      ? `<span class="mg-sec" aria-hidden="true">·</span><span class="mg-sec mg-arr-altri mg-ord-complete">${e(FRASI_ORDINI.complete(complete, o.righe.length))}</span>` : ''}${oltre}</span>`;
   };
   // «Bolla n. 105 · 05/12», coi soli numeri letti dai carichi del fornitore dell'ordine;
   // senza numero, data e ora. Più bolle dello stesso giorno restano distinguibili.
+  const giornoBreve = g => (g.slice(0, 4) === oggi.slice(0, 4) ? `${g.slice(8, 10)}/${g.slice(5, 7)}` : dataIt(g));
   const nomeBolla = (b, o) => {
     const carichi = (leg.perBolla.get(b.id) || { carichi: [] }).carichi;
     const numeri = [...new Set(carichi.filter(c => c.bolla && chiaveTesto(c.fornitore) === chiaveTesto(o.fornitore)).map(c => c.bolla))];
     const g = giorno(b.scattata);
     if (!numeri.length || !g) return FRASI_LEGAMI.vaiBolla(b);
-    const quando = g.slice(0, 4) === oggi.slice(0, 4) ? `${g.slice(8, 10)}/${g.slice(5, 7)}` : dataIt(g);
-    return FRASI_ORDINI.numeroBolla(FRASI_BOLLE.numeri(numeri), quando);
+    return FRASI_ORDINI.numeroBolla(FRASI_BOLLE.numeri(numeri), giornoBreve(g));
   };
+  // In vista «n. 105 · 05/12»: «Bolla» lo dice il titolo, e resta per il lettore di schermo.
+  const breve = t => (t.startsWith('Bolla n.') ? `<span class="mg-solo-lettore">Bolla </span>${e(t.slice(6))}` : e(t));
   const bolleDopo = o => {
     if (!chiaveTesto(o.fornitore)) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.senzaFornitore)}</p>`;
     if (leg === undefined) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.inLetturaBolle)}</p>`;
     if (leg === null) return `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.bolleNonLette)}</p>`;
     const dal = giorno(o.data);
-    const bolle = (leg.perOrdine.get(o.id) || []).filter(b => giorno(b.scattata) >= dal);
-    if (!bolle.length) return `<p class="mg-sec mg-bol-riga">${e(dal ? FRASI_ORDINI.nessunaBolla : FRASI_ORDINI.nessunaBollaSenzaData)}</p>`;
+    // Con la foto si aprono; senza, restano in testo. Insieme, dalla più recente.
+    const bolle = [
+      ...(leg.perOrdine.get(o.id) || []).map(b => ({ g: giorno(b.scattata), b })),
+      ...(leg.senzaFotoPerOrdine.get(o.id) || []).map(x => ({ g: giorno(x.arrivato), x })),
+    ].filter(v => v.g >= dal).sort((p, q) => q.g.localeCompare(p.g));
+    if (!bolle.length) {
+      const frase = dal ? FRASI_ORDINI.nessunaBolla : FRASI_ORDINI.nessunaBollaSenzaData;
+      return `<p class="mg-sec mg-bol-riga">${e(leg.bolleTroncate ? frase.replace(/\.$/, ' fra le più recenti.') : frase)}</p>`;
+    }
+    const voci = bolle.slice(0, BOLLE_IN_VISTA).map(({ b, x, g }) => {
+      if (b) return `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${breve(nomeBolla(b, o))} ›</a>`;
+      const che = x.numero ? FRASI_BOLLE.numeri([x.numero]) : 'senza numero';
+      return `<span class="mg-sec mg-ord-sciolta">${breve(g ? FRASI_ORDINI.numeroBolla(che, giornoBreve(g)) : `Bolla ${che}`)}</span>`;
+    });
     const altre = bolle.length - BOLLE_IN_VISTA;
-    return `<p class="mg-bol-titolo">${e(dal ? FRASI_ORDINI.bolle : FRASI_ORDINI.bolleSenzaData)}</p><div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(b => `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${e(nomeBolla(b, o))} ›</a>`).join('')}${altre > 0
-      ? `<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span>` : ''}</div>`;
+    // «e altre N» va a capo insieme all'ultima bolla, mai da sola.
+    if (altre > 0) voci.push(`<span class="mg-bol-coda">${voci.pop()}<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span></span>`);
+    return `<p class="mg-bol-titolo">${e(dal ? FRASI_ORDINI.bolle : FRASI_ORDINI.bolleSenzaData)}</p><div class="mg-bol-vie mg-ord-vie">${voci.join('')}</div>`;
   };
   const dentro = o => `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-ord-dentro-${o.id}" data-dentro="${o.id}"><td colspan="6"><div class="mg-bol-dentro" data-ordine="${o.id}">
       ${o.righe.length ? tabellaOrdine(o) : `<p class="mg-sec mg-bol-riga">${e(FRASI_ORDINI.senzaRighe)}</p>`}${bolleDopo(o)}</div></td></tr>`;
