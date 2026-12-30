@@ -26,6 +26,7 @@ const RISORSE = [
   './core/barra-moduli.js',
   './core/riquadri.js',
   './core/riga-errore.js',
+  './core/sospesi.js',
   './core/tema.js',
   './core/app.js',
   './core/modulo-non-attivo.js',

@@ -7,7 +7,8 @@
 //
 // Niente copie: le decisioni sono di chi decide (anche riservate). Le risposte
 // vivono solo nella vista: niente IndexedDB, localStorage o cache del service
-// worker. Nel localStorage resta solo se il modulo si vede (un sì o un no).
+// worker. Nel localStorage restano solo se il modulo si vede (un sì o un no) e, per un giorno, l'impronta di una
+// risposta mandata e non confermata (core/sospesi.js).
 import { accessoServer } from '../../core/storico-server.js';
 import { fetchFunzioni } from '../../core/ripresa.js';
 import { chiaveTelefono, firmaConTelefono, chiaveSupportata } from '../../core/chiave-telefono.js';
