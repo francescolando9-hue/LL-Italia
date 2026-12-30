@@ -30,6 +30,7 @@ import { riquadroRiepilogo, giorniDa, fraseGiorni } from '../../core/home.js';
 import { conData, dopoIDuePunti } from '../../core/parole.js';
 import { daPc } from '../../core/schermo.js';
 import { confermaFatto } from '../../core/conferma.js';
+import { creaSospesi, aspettaArrivo, rifiutato } from '../../core/sospesi.js';
 import {
   chiama, prepara, invia as inviaPreparata, fraseDi, DA_RIPROVARE, FRASE_NON_INVIATA, nuovoIdEvento,
 } from './servizio.js';
@@ -51,6 +52,8 @@ export const TESTI = {
   invia: 'Invia la risposta',
   annullato: 'Annullato: la decisione resta da prendere.',
   partita: 'Troppo tardi per annullare: la risposta è già partita.',
+  persa: (domanda, conNota) => `La risposta a «${domanda}» non è partita${conNota ? ' e la nota si è persa' : ''}: rispondi di nuovo.`,
+  persaQui: conNota => (conNota ? 'La risposta non è partita e la nota si è persa: scegli di nuovo e riscrivila.' : 'La risposta non è partita: scegli di nuovo e inviala.'),
 };
 
 function assicuraStile() {
@@ -117,6 +120,46 @@ let ultimoErrore = null; // { v, scelta, nota, idEvento, err }
 const ascoltatori = new Set();
 const avvisa = () => ascoltatori.forEach(f => { try { f(); } catch { /* la vista non c'è più */ } });
 
+// Le risposte mandate e non ancora confermate dal server, ricordate sul dispositivo per un giorno (core/sospesi.js: solo
+// impronte, e della nota solo se c'era). Il browser a volte perde quella mandata alla chiusura della pagina, e
+// «Risposta inviata a …» è già stato detto.
+const sospesi = creaSospesi('llitalia.decisioni.risposta-sospesa');
+// Le decisioni la cui risposta è ancora in mano a questa pagina: com'è andata lo dirà lei.
+const inCorso = new Set();
+async function dimenticaRisposta(r) { sospesi.dimentica(await r.segno); }
+async function ricordaRisposta(r) {
+  inCorso.add(r.v.id);
+  r.segno = sospesi.ricorda(r.v.id, { conNota: Boolean(r.nota) });
+}
+// Fra queste decisioni aperte, quelle con una risposta che non è arrivata: passati i 15 secondi si rilegge l'elenco, e se
+// sono ancora aperte non è partita. Torna { dati, perse: [{ id, conNota }] }, o null se non c'è niente da dire. Se non
+// si legge lancia l'errore: non si sa, e restano ricordate.
+async function rispostePerse(aperte, ancora) {
+  const mie = [];
+  for (const v of aperte) {
+    // Quella con «Riprova» ha ancora la sua nota: la dice l'avviso dell'elenco.
+    const s = inCorso.has(v.id) || (ultimoErrore && ultimoErrore.v.id === v.id) ? null : await sospesi.mio(v.id);
+    if (s) mie.push({ id: v.id, s });
+  }
+  if (!mie.length) return null;
+  await Promise.all(mie.map(m => aspettaArrivo(m.s)));
+  if (!ancora()) return null;
+  const dati = await leggi(true);
+  const perse = [];
+  for (const { id, s } of mie) {
+    // Intanto si è risposto di nuovo, o annullato: quella risposta non è più in sospeso.
+    const adesso = inCorso.has(id) ? null : await sospesi.mio(id);
+    if (!adesso || adesso.tentativo !== s.tentativo) continue;
+    if (dati.aperte.some(v => v.id === id)) perse.push({ id, conNota: s.conNota === true });
+    else sospesi.dimentica(s);
+  }
+  return { dati, perse };
+}
+// Già decise: la risposta è arrivata, o ha risposto un altro.
+async function dimenticaDecise(decise) {
+  for (const v of decise) if (!inCorso.has(v.id)) sospesi.dimentica(await sospesi.mio(v.id));
+}
+
 const parametriDi = r => ({ id: r.v.id, scelta: r.scelta, nota: r.nota, idEvento: r.idEvento });
 
 // `keepalive`: la pagina si sta chiudendo, la richiesta (già firmata) parte subito e il browser la
@@ -128,9 +171,13 @@ async function invia(r, { keepalive = false } = {}) {
     if (x) await inviaPreparata(x, { keepalive });
     else await chiama('rispondi', parametriDi(r));
     ultimoErrore = null;
+    await dimenticaRisposta(r);
   } catch (err) {
+    // Senza un no del server non si sa se è arrivata: resta ricordata, e lo dice chi riapre.
     ultimoErrore = { ...r, preparata: null, pronta: null, err };
+    if (rifiutato(err)) await dimenticaRisposta(r);
   }
+  inCorso.delete(r.v.id);
   invalida();
   avvisa();
 }
@@ -153,6 +200,7 @@ function preparaRisposta(v, scelta, nota, idEvento = nuovoIdEvento()) {
   const r = { v, scelta, nota, idEvento, testo, scadeAlle: Date.now() + ANNULLA_MS };
   // Si firma subito, nei 5 secondi di «Annulla»: se la pagina si chiude la risposta non aspetta la firma.
   r.preparata = prepara('rispondi', parametriDi(r)).then(x => { r.pronta = x; return x; }, () => null);
+  ricordaRisposta(r);
   r.timer = setTimeout(() => { if (inAttesa === r) partiOra(); }, ANNULLA_MS);
   inAttesa = r;
   ultimoErrore = null;
@@ -166,6 +214,8 @@ function preparaRisposta(v, scelta, nota, idEvento = nuovoIdEvento()) {
         if (inAttesa !== r) return { esito: 'partita' };
         clearTimeout(r.timer);
         inAttesa = null;
+        await dimenticaRisposta(r);
+        inCorso.delete(r.v.id);
         return { esito: 'ritirato' };
       },
       frasi: { ritirato: TESTI.annullato, partita: TESTI.partita, errore: TESTI.partita },
@@ -278,6 +328,7 @@ function elenco(el, ancora, parametri) {
   const corpo = el.querySelector('#dec-corpo');
   let dati = null;
   let erroreLettura = null;
+  let perse = []; // le risposte non partite: { id, conNota }
   // Quale cella è scelta (0.73.0, n. 67): resta scelta quando l'elenco si ridisegna.
   let cella = 'da-prendere';
   const disegna = () => {
@@ -310,7 +361,11 @@ function elenco(el, ancora, parametri) {
       inScadenza: d.aperte.filter(inScadenza).length,
       deciseSettimana: recenti.length,
     };
-    const errore = avvisoNonInviata();
+    // Una risposta non partita si dice una volta sola: quella con «Riprova» la dice già l'avviso di sopra.
+    const nonPartite = perse.map(x => ({ ...x, v: d.aperte.find(v => v.id === x.id) }))
+      .filter(x => x.v && !inCorso.has(x.id) && !(ultimoErrore && ultimoErrore.v.id === x.id));
+    const errore = avvisoNonInviata() + nonPartite.map(x => `<div class="avviso avviso-errore dec-avviso dec-persa" role="alert">
+      <span>${e(TESTI.persa(x.v.domanda, x.conNota))}</span><a class="btn btn-secondario btn-piccolo" href="${ROTTA}/scheda?id=${x.id}" aria-label="${e(`Apri: ${x.v.domanda}`)}">Apri</a></div>`).join('');
     const schede = aree.length > 1 ? `<div class="dec-aree" role="group" aria-label="Filtro per area">
         <button type="button" class="dec-area-scheda" data-area="" aria-pressed="${area === ''}">Tutte <span class="dec-conta">${dellaCella.length}</span></button>
         ${aree.map(a => `<button type="button" class="dec-area-scheda" data-area="${e(a)}" aria-pressed="${area === a}">${e(a)} <span class="dec-conta">${dellaCella.filter(v => v.area === a).length}</span></button>`).join('')}
@@ -341,6 +396,7 @@ function elenco(el, ancora, parametri) {
         if (!r) return;
         ultimoErrore = null;
         rip.disabled = true;
+        ricordaRisposta(r);
         invia(r);
       });
     }
@@ -355,6 +411,15 @@ function elenco(el, ancora, parametri) {
       erroreLettura = err;
     }
     disegna();
+    if (erroreLettura || !ancora()) return;
+    try {
+      await dimenticaDecise(dati.decise);
+      const p = await rispostePerse(dati.aperte, ancora);
+      if (!p || !ancora()) return;
+      dati = p.dati;
+      perse = p.perse;
+      disegna();
+    } catch { /* non si è letto: non si sa, e lo dirà la prossima lettura */ }
   };
   const ascolta = () => { if (!ancora()) { ascoltatori.delete(ascolta); return; } carica(true); };
   ascoltatori.add(ascolta);
@@ -393,7 +458,21 @@ function scheda(el, id, ancora) {
       return;
     }
     disegnaScheda(corpo, v);
+    if (v.stato === 'Aperta') dicePersa(corpo, v, ancora).catch(() => { /* non si è letto: non si sa */ });
   }).catch(err => { if (ancora()) corpo.innerHTML = avvisoErrore(err); });
+}
+
+// La risposta di prima non è partita: la frase va in testa alla scheda, senza ridisegnarla, così ciò che si sta
+// scrivendo resta. Se invece era arrivata si mostra la decisione presa, a meno che si stia già scegliendo.
+async function dicePersa(corpo, v, ancora) {
+  const p = await rispostePerse([v], ancora);
+  if (!p || !ancora()) return;
+  if (p.perse.length) {
+    corpo.insertAdjacentHTML('afterbegin', `<div class="avviso avviso-errore dec-avviso dec-persa" role="alert"><span>${e(TESTI.persaQui(p.perse[0].conNota))}</span></div>`);
+    return;
+  }
+  const presa = p.dati.decise.find(x => x.id === v.id);
+  if (presa && !corpo.querySelector('input[name="dec-scelta"]:checked') && !corpo.querySelector('#dec-nota').value) disegnaScheda(corpo, presa);
 }
 
 function disegnaScheda(corpo, v) {
