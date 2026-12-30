@@ -30,7 +30,7 @@ import {
 } from './validazione.js';
 import {
   chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, comandoScheda, clicSemplice,
-  cercaFatture, filtroFornitore, FRASE_PRINCIPALE, soloPrincipale, collegamento,
+  cercaFatture, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, collegamento,
 } from './servizio.js';
 import { paginaFornitore } from '../../core/pagina-fornitore.js';
 
@@ -297,7 +297,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       CANTIERI, FRASI, tipoAvviso, scappaHtml, chiama, fraseDi, salvaStatoLocale, avviso, dataIt, euro, cifra, classeStato, segnoStato, copiaApribile, scriviFraseApertura, scriviConteggio, statiDelMenu,
       // Dalla 0.60.0: le schede «Ricerca | Da verificare» e, per chi amministra,
       // «Scheda» su ogni riga (per girarla o validarla).
-      testa, amministra, ricorda, apriScheda: apriDallaRicerca, cercaFatture, filtroFornitore, FRASE_PRINCIPALE, soloPrincipale, nomeFornitore,
+      testa, amministra, ricorda, apriScheda: apriDallaRicerca, cercaFatture, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, nomeFornitore,
     }, { filtri: iniziali });
     return;
   }
@@ -306,7 +306,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
   let filtri = iniziali;
   let mostrate = 0;
   let viste = [];
-  let nomeCercato = ''; // il nome del fornitore cercato per numero, dalla risposta
+  let nomeCercato = filtri && filtri.idFornitore ? FORNITORE_SCELTO : ''; // il nome del fornitore cercato per numero, dalla risposta
 
   const etichettaCantiere = codice => {
     const c = CANTIERI.find(x => x.codice === codice);
@@ -431,7 +431,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       // versione desktop invece si»): le toglie il server (`senzaUff`).
       const r = await cercaFatture({ ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
-      nomeCercato = filtri.idFornitore ? r.fornitore.nome : '';
+      nomeCercato = filtri.idFornitore ? r.fornitore.nome || FORNITORE_SCELTO : '';
       if (!continua) disegnaRisultati(r);
       mostrate += r.righe.length;
       viste = continua ? [...viste, ...r.righe] : [...r.righe];

@@ -101,13 +101,13 @@ export function righeFatture({ righe = [], continua = '' }, oggi = oggiRoma()) {
   })), 'f', FRASI.nessunaFattura, Boolean(continua));
 }
 
-// Solo dal numero del fornitore, mai dal nome. Finché nessun SAL ne ha uno, non si dice «nessuno».
+// Solo dal numero del fornitore, mai dal nome. «Nessuno» si dice solo se di ogni SAL si sa di chi è.
 export function righeSal(dati, idFornitore, oggi = oggiRoma()) {
   const tutti = dati.sal || [];
-  const collegati = tutti.length === 0 || tutti.some(x => x.idFornitore > 0);
   const conInvio = dati.invioAttivo && !(dati.posta && dati.posta.letta === false);
   const partito = x => !conInvio || !(daInviare(x) || (statoInvio(x) || {}).caso === 'aperta');
   const suoi = tutti.filter(x => x.idFornitore > 0 && x.idFornitore === idFornitore && partito(x)).sort((a, b) => perData(b.data, a.data));
+  const collegati = suoi.length > 0 || (!dati.troncato && tutti.every(x => x.idFornitore > 0));
   return {
     ...riquadro(suoi.map(x => ({
       titolo: [typeof x.numero === 'number' ? `SAL ${numeroDi(x.numero)}` : 'SAL', x.serie].filter(Boolean).join(' · '),

@@ -230,7 +230,9 @@ export function creaStatoFatture({
         log.registra('anagrafica', e);
         return risposta(502, { esito: 'anagrafica_non_letta' });
       }
-      if (!fornitore || !PARTITA_IVA.test(fornitore.partitaIva)) return risposta(404, { esito: 'fornitore_sconosciuto' });
+      if (!fornitore) return risposta(404, { esito: 'fornitore_sconosciuto' });
+      // C'è, ma la sua partita IVA non si usa: le fatture non si possono cercare, e non è «sconosciuto».
+      if (!PARTITA_IVA.test(fornitore.partitaIva)) return risposta(502, { esito: 'anagrafica_non_letta' });
       filtri.partitaIva = fornitore.partitaIva;
     }
     let esito;

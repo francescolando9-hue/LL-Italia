@@ -19,6 +19,7 @@ import {
   righeOrdini, righeArrivi, righeFatture, righeSal, altri, partitaIvaScritta,
 } from '../../modules/pagine/dati.js';
 import { paginaFornitore, moduliFornitore } from '../../core/pagina-fornitore.js';
+import { filtroFornitore, FORNITORE_SCELTO } from '../../modules/stato-fatture/servizio.js';
 import { fornitoreHtml } from '../../modules/magazzino/fornitori.js';
 import { genitoreDi } from '../../core/router.js';
 
@@ -129,9 +130,21 @@ test('5: i SAL emessi, solo per numero', () => {
     assert.deepEqual([no.righe.length, no.collegati, no.vuoto], [0, false, 'I SAL non si leggono ancora per fornitore:']);
     assert.deepEqual(no.porta, { testo: 'apri tutti i SAL', href: '#/sal/emessi' });
   }
+  // «Nessuno» solo se di ogni SAL si sa di chi è: i vecchi senza numero, o un elenco tagliato, possono averne.
+  for (const dati of [{ sal: [s('b', 42), s('c', 0)] }, { sal: [s('b', 42)], troncato: true }]) assert.equal(righeSal(dati, 41, OGGI).collegati, false);
+  assert.equal(righeSal({ sal: [s('a', 41), s('c', 0)] }, 41, OGGI).collegati, true, 'i suoi ci sono: si mostrano');
   const pronto = s('p', 41, { pdf: 'x', invio: { a: 'A: prova@esempio.invalid', esito: '' } });
   assert.deepEqual(righeSal({ sal: [pronto, s('a', 41)], invioAttivo: true }, 41, OGGI).righe.map(x => x.titolo.replace(/\u00a0/g, ' ')).length, 1);
   assert.equal(righeSal({ sal: [pronto], invioAttivo: true, posta: { letta: false } }, 41, OGGI).righe.length, 1, 'con la posta non letta non si sa: resta');
+});
+
+test('7: Stato fatture, il filtro per numero si vede sempre nel campo e si toglie svuotandolo', () => {
+  const f = { idFornitore: '41', stato: 'Scaduta' };
+  assert.deepEqual(filtroFornitore('Alfa srl', f, 'Alfa srl'), { idFornitore: '41' });
+  assert.deepEqual(filtroFornitore(FORNITORE_SCELTO, f, FORNITORE_SCELTO), { idFornitore: '41' }, 'prima della risposta, o se non arriva');
+  assert.deepEqual(filtroFornitore('', f, FORNITORE_SCELTO), {});
+  assert.deepEqual(filtroFornitore('', f, ''), {});
+  assert.deepEqual(filtroFornitore('Beta', f, 'Alfa srl'), { fornitore: 'Beta' });
 });
 
 test('6: quanti altri, e la partita IVA in testa', () => {

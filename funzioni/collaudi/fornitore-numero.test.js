@@ -170,7 +170,7 @@ test('B: numeri scritti male, fuori anagrafica, anagrafica giù, modulo spento',
 // --- C e D -----------------------------------------------------------------------------
 const APERTI = ['Da pagare', 'Autorizzata, ancora da pagare', 'Scaduta', 'Scaduta, autorizzata'];
 const SOGLIA = Object.assign(new Error('exceeds the list view threshold'), { stato: 500 });
-function fatture({ archivio = 'lista', righe = righeInventate(6000), guasto = false, contesto = { statoFatture: true }, rifiuta = null, erroreLista = SOGLIA } = {}) {
+function fatture({ archivio = 'lista', righe = righeInventate(6000), guasto = false, contesto = { statoFatture: true }, rifiuta = null, erroreLista = SOGLIA, elenco = ANAGRAFICA } = {}) {
   const finta = creaListaFinta({ righe });
   const chiama = async u => {
     if (rifiuta && rifiuta(new URL(u).searchParams.get('$filter') || '')) throw erroreLista;
@@ -179,7 +179,7 @@ function fatture({ archivio = 'lista', righe = righeInventate(6000), guasto = fa
   const lista = archivio === 'lista'
     ? creaListaStatoFatture({ sito: SITO, chiama, ora: () => ADESSO })
     : creaDatabaseFatture({ interroga: creaDatabaseSulleListe({ finta }).interroga, sito: SITO, ora: () => ADESSO }).lista;
-  const env = creaAnagrafica({ guasto });
+  const env = creaAnagrafica({ guasto, righe: elenco });
   const registro = []; const accessi = [];
   const f = creaStatoFatture({ identita: identitaDi(contesto), lista, anagrafica: env.anagrafica, token: TOKEN, ora: () => ADESSO });
   return { finta, registro, accessi, chiedi: (azione, p) => chiedi(f, azione, p, registro, accessi) };
@@ -240,6 +240,10 @@ test('C: testo e numero insieme, numero male, fuori anagrafica, anagrafica giù'
   const giu = fatture({ guasto: true });
   const r = await giu.chiedi('cerca', { idFornitore: 41, stato: 'Da pagare' });
   assert.deepEqual([r.stato, r.corpo.esito, r.corpo.righe, giu.finta.stato.richieste.length], [502, 'anagrafica_non_letta', undefined, 0]);
+  // In anagrafica ma con una partita IVA che non si usa: non è «sconosciuto», e nessuna lettura.
+  const senzaIva = fatture({ elenco: [{ PartitaIva: '', IdLista: 41, IdListaGruppo: null, Nome: 'Alfa Laterizi srl' }] });
+  const x = await senzaIva.chiedi('cerca', { idFornitore: 41 });
+  assert.deepEqual([x.stato, x.corpo.esito, senzaIva.finta.stato.richieste.length], [502, 'anagrafica_non_letta', 0]);
   // Una ricerca qualsiasi non si ferma per l'anagrafica: le righe escono senza numero.
   const altra = await giu.chiedi('cerca', { cantiere: 'BRU' });
   assert.deepEqual([altra.stato, altra.corpo.righe.length, altra.corpo.righe.some(x => 'idFornitore' in x)], [200, 50, false]);

@@ -104,7 +104,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   let filtri = iniziali;
   // Lo stato arrivato con l'indirizzo («Ancora da pagare», dalla pagina «Fornitore») si vede nel menù.
   const stati = filtri && filtri.stato && !delMenu.includes(filtri.stato) ? [filtri.stato, ...delMenu] : delMenu;
-  let nomeCercato = ''; // il nome del fornitore cercato per numero, dalla risposta
+  let nomeCercato = filtri && filtri.idFornitore ? c.FORNITORE_SCELTO : ''; // il nome del fornitore cercato per numero, dalla risposta
   let righe = [];
   let ordine = ORDINE_INIZIALE;
   let aggiornata = null;
@@ -141,7 +141,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
             <select id="sf-stato" aria-label="Stato">${opzioni('Stato: tutti', stati.map(s => ({ valore: s, testo: `Stato: ${s}` })), filtri && filtri.stato)}</select>
             <span class="sf-pc-giu" aria-hidden="true">&#9662;</span>
           </label>
-          <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: almeno 3 lettere del nome" value="${c.scappaHtml((filtri && filtri.fornitore) || '')}">
+          <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: almeno 3 lettere del nome" value="${c.scappaHtml((filtri && filtri.fornitore) || nomeCercato)}">
           <button class="btn btn-primario sf-pc-cerca" id="sf-cerca" type="submit">Cerca</button>
         </div>
         <p class="tenue sf-pc-nota nascosto" id="sf-principale">${c.scappaHtml(c.FRASE_PRINCIPALE)}</p>
@@ -452,7 +452,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     try {
       const r = await c.cercaFatture({ ...filtri, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
-      nomeCercato = filtri.idFornitore ? r.fornitore.nome : '';
+      nomeCercato = filtri.idFornitore ? r.fornitore.nome || c.FORNITORE_SCELTO : '';
       if (nomeCercato && !continua) el.querySelector('#sf-fornitore').value = nomeCercato;
       el.querySelector('#sf-principale').classList.toggle('nascosto', !c.soloPrincipale(filtri, r));
       righe = continua ? [...righe, ...r.righe] : [...r.righe];

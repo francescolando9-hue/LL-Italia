@@ -307,8 +307,10 @@ export async function cercaFatture(parametri) {
 }
 
 // Il filtro per numero nel modulo della ricerca: il campo mostra il nome, e finché resta quello vale
-// il numero; appena si scrive altro si cerca il testo.
-export const filtroFornitore = (testo, filtri, nome) => (filtri && filtri.idFornitore && (!testo || testo === nome) && (testo || !nome)
+// il numero; appena si scrive altro si cerca il testo. Il nome lo dà la risposta: prima, o se non
+// arriva, il campo dice FORNITORE_SCELTO, così il filtro si vede e si può togliere.
+export const FORNITORE_SCELTO = 'Fornitore scelto';
+export const filtroFornitore = (testo, filtri, nome) => (testo && filtri && filtri.idFornitore && testo === nome
   ? { idFornitore: filtri.idFornitore } : testo ? { fornitore: testo } : {});
 // Una fattura su più cantieri: quando la ricerca ha guardato solo il principale (le funzioni di prima lo fanno sempre).
 export const FRASE_PRINCIPALE = 'Una fattura su più cantieri si trova sotto il cantiere principale.';
