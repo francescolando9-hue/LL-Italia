@@ -1052,7 +1052,7 @@ function vistaRimaste(a) {
   return `<div class="avviso avviso-attenzione gf-avviso gf-rimaste" role="alert" data-caso="blocco" data-avviso="${e(a.id)}">
       <strong>${titolo}</strong>
       <ul>${a.righe.map(riga).join('')}${f ? `<li data-motivo="autorizzazione_ferma"><span>${e(ferme)}</span></li>` : ''}${s ? `<li data-motivo="codifica_salvata"><span>${e(fraseSalvate(s, nomi(salvate)))}</span></li>` : ''}</ul>
-      <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
+      <button type="button" class="btn btn-secondario btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
 }
 function avvisi() {
   return st.avvisi.filter(a => !sottoIComandi(a) && !(a.salvata && decisaInCoda(a.ferma))).map(a => {
@@ -1062,7 +1062,7 @@ function avvisi() {
     return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso gruppo-pulsanti" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
       <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${e(testoAvviso(a))}</span>
       ${a.riprova ? '<button type="button" class="btn btn-secondario btn-piccolo gf-riprova">Riprova</button>' : ''}
-      <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
+      <button type="button" class="btn btn-secondario btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
   }).join('');
 }
 
