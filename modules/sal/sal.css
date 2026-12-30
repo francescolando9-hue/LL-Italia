@@ -77,6 +77,16 @@
 /* Scheda del conteggio */
 .sal-titolo { margin: 0 0 6px; font-size: 22px; font-weight: 600; line-height: 1.3; }
 .sal-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 15px; color: var(--app-testo-2); }
+/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda (fuori dal testo che si copia), sottolineato al
+   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 al tocco, non sposta le righe. */
+.sal-nesso { --sal-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
+.sal-nesso:hover, .sal-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.sal-nesso-segno::before { content: '\00a0›'; }
+.sal-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--sal-zona))) min(0px, calc(50% - var(--sal-zona))); }
+@media (any-pointer: coarse) {
+  .sal-nesso { --sal-zona: 28px; }
+  .sal-nesso + .sal-nesso { margin-left: 18px; }
+}
 .sal-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .sal-file code { font-size: 14px; overflow-wrap: anywhere; background: var(--app-tenue); padding: 4px 8px; border-radius: 6px; }
 .sal-file .btn { width: auto; }

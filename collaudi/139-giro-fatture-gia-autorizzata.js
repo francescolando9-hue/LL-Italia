@@ -13,7 +13,7 @@
 //   3  nel riquadro «pronte» le tre non ci sono e la conferma non le tocca;
 //   4  diventa già autorizzata a pagina aperta: A, il server rifiuta, a video la frase e poi «Già autorizzata»;
 //   5  lo stesso nel blocco: le altre si autorizzano, quella è saltata col suo motivo.
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro } = require('./pagina-giro-fatture');
 const aiuto = require('./aiuto');
 
 const PORTA = aiuto.PORTA_APP + 74; // +74 app, +75 funzioni
@@ -46,7 +46,7 @@ module.exports = {
       const righe = async () => p.$$eval('.gf-riga', r => r.map(y => y.dataset.chiave));
       registro.controlla('in «da fare» non ci sono', (await righe()).every(k => !chiavi.includes(k)));
       await aiuto.riapriElenco(p);
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const stati = [];
       for (const k of chiavi) stati.push(await testo(`.gf-riga[data-chiave="${k}"] .gf-stato`));
       registro.controlla('con «tutte» si leggono «Già autorizzata»', stati.every(s => s === 'Già autorizzata'), stati.join(' | '));
@@ -59,7 +59,7 @@ module.exports = {
       giaFuori(stato, [k]);
       await ricarica(p);
       await aiuto.riapriElenco(p);
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       await premi(`.gf-riga[data-chiave="${k}"]`);
       await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, k, { timeout: 15000 });
       await p.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -94,7 +94,7 @@ module.exports = {
       const FRASE = 'Così togli l\'autorizzazione già data.';
       const apriScheda = async chiave => {
         await aiuto.riapriElenco(p);
-        await p.selectOption('#gf-filtro', 'tutte');
+        await scegliFiltro(p, '#gf-filtro', 'tutte');
         await premi(`.gf-riga[data-chiave="${chiave}"]`);
         await p.waitForFunction(kk => document.querySelector('.gf-fattura')?.dataset.chiave === kk, chiave, { timeout: 15000 });
       };
@@ -161,7 +161,7 @@ module.exports = {
       registro.controlla('a video il perché', (await testo('.gf-sopra')).includes('Questa fattura è già stata autorizzata fuori dall\'app: non si autorizza di nuovo.') && !/inattesa/i.test(await testo('.gf-sopra')), await testo('.gf-sopra'));
       registro.controlla('niente scritto', eventi().length === 0, `${eventi().length}`);
       await aiuto.riapriElenco(p);
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       await finoA(async () => await testo(`.gf-riga[data-chiave="${k}"] .gf-stato`) === 'Già autorizzata', 60);
       registro.controlla('il giro riletto la dà «Già autorizzata»', await testo(`.gf-riga[data-chiave="${k}"] .gf-stato`) === 'Già autorizzata', await testo(`.gf-riga[data-chiave="${k}"] .gf-stato`));
     });
@@ -182,7 +182,7 @@ module.exports = {
       // 3 delle 17 da autorizzare non sono nelle «pronte» e restano; quella saltata si conta fra le autorizzate.
       registro.controlla('autorizzate 19, da autorizzare 3', await numero(p, 'autorizzate') === '19' && await numero(p, 'da-autorizzare') === '3', `${await numero(p, 'autorizzate')} · ${await numero(p, 'da-autorizzare')}`);
       await aiuto.riapriElenco(p);
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const sua = await testo(`.gf-riga[data-chiave="${nel[0]}"] .gf-stato`);
       registro.controlla('quella si legge «Già autorizzata»', sua === 'Già autorizzata', sua);
     });

@@ -34,7 +34,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const { nuovoTelefono } = require('./aiuto');
 const aiutoGlobale = require('./aiuto');
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro } = require('./pagina-giro-fatture');
 
 const SCHERMATE = process.env.SCHERMATE || '';
 const TIMBRO = process.env.TIMBRO || '';
@@ -489,15 +489,15 @@ module.exports = {
       }, { width: 1536, height: 864 });
       registro.titolo('18 Etichette «Non registrata» e «Già pagata» sulla stessa riga a 1536');
       await conPagina(async ({ p, archivio }) => {
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-        const k = await p.$$eval('.gf-riga', x => x.filter(y => (y.querySelector('.gf-stato') || {}).innerText.replace(/\s+/g, ' ').trim() === 'Da codificare').map(y => y.dataset.chiave)[0]);
+        const k = await p.$eval('.gf-riga[data-stato="da-codificare"]', y => y.dataset.chiave);
         Object.assign(archivio.stato.coda.find(c => c.Chiave === k), { StatoFattura: 'Pagata', StatoPagamento: 'pagata' });
         const riga0 = archivio.stato.righe.find(x => x.Chiave === k);
         archivio.transazione([daAltri(archivio.stato, k, { IdEvento: '00000000-0000-4000-8000-000000013492', Tipo: 'Codifica', Commessa: riga0.Commessa, Fase: riga0.Fase, Attivita: riga0.Attivita, Lavorazione: riga0.Lavorazione, Origine: 'Corretta' })]);
         for (const d of archivio.stato.decisioni.filter(x => x.Chiave === k)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
         await p.reload(); await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await aiutoGlobale.riapriElenco(p);
         await p.waitForTimeout(300);
@@ -551,14 +551,14 @@ module.exports = {
     await f.waitForSelector('.mg-tabella tbody tr', { timeout: 10000 });
     await f.waitForTimeout(200);
     await collauda(f, '8 Magazzino, bolle', { tabelle: 1, celle: 10, nome: 'MagazzinoBolle' });
-    await vai('#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+    await vai('#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
     await collauda(f, '9 Magazzino, ordini aperti', { tabelle: 1, celle: 10, nome: 'MagazzinoOrdini' });
     await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     await collauda(f, '10 Magazzino, arrivato', { tabelle: 1, celle: 10, nome: 'MagazzinoArrivato' });
-    await vai('#/magazzino/MNG/fornitori', '.mg-pf-blocco');
-    await f.evaluate(() => document.querySelectorAll('.mg-pf-blocco').forEach(d => { d.open = true; }));
+    await vai('#/magazzino/MNG/fornitori', '.mg-pf-pc');
+    await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
     await f.waitForTimeout(250);
-    await collauda(f, '11 Magazzino, per fornitore (blocchi aperti)', { tabelle: 4, celle: 30, nome: 'MagazzinoFornitori' });
+    await collauda(f, '11 Magazzino, per fornitore (una riga aperta)', { tabelle: 2, celle: 30, nome: 'MagazzinoFornitori' });
 
     // --- Persone e dispositivi ---------------------------------------------------------------
     await vai('#/gestione', '#g-senza-registrazione');

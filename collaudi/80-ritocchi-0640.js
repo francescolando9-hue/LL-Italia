@@ -215,7 +215,7 @@ module.exports = {
         return d ? { testo: d.innerText.replace(/\s+/g, ' '), ordini: [...d.querySelectorAll('.mg-vai-ordine')].map(a => a.getAttribute('href')), alto: Math.round(d.querySelector('.mg-vai-ordine')?.getBoundingClientRect().height || 0) } : null;
       });
       registro.controlla('la bolla aperta dice da chi e cosa, e due ordini aperti da toccare (alti ≥ 56)',
-        dentro && /Da (Alfa Laterizi srl, Beta Edilizia srl|Beta Edilizia srl, Alfa Laterizi srl)/.test(dentro.testo) && dentro.ordini.length === 2 && dentro.alto >= 56 && dentro.ordini.every(h => /#\/magazzino\/CED\/ordini\?ordine=\d+$/.test(h)), JSON.stringify(dentro));
+        dentro && /Da (Alfa Laterizi srl ›, Beta Edilizia srl ›|Beta Edilizia srl ›, Alfa Laterizi srl ›)/.test(dentro.testo) && dentro.ordini.length === 2 && dentro.alto >= 56 && dentro.ordini.every(h => /#\/magazzino\/CED\/ordini\?ordine=\d+$/.test(h)), JSON.stringify(dentro));
       const versoOrdine = dentro && dentro.ordini[0];
       await t.click('.mg-bolla-dentro .mg-vai-ordine');
       await t.waitForSelector('.mg-riga-ordine[aria-expanded="true"]', { timeout: 15000 }).catch(() => {});
@@ -285,25 +285,33 @@ module.exports = {
         rotta === 'L\'ordine non si può cercare adesso: riprova riaprendo la pagina.' && (await t.$$eval('.mg-riga-bolla', x => x.length)) === 5, rotta);
 
       // Da PC.
-      registro.titolo('5 ter Magazzino da PC: l\'ordine nella colonna, le bolle nell\'ordine');
+      registro.titolo('5 ter Magazzino da PC: l\'ordine nella riga aperta, le bolle nell\'ordine');
       const P = await nuovo(PC);
       const p = P.pagina;
       await vai(p, '#/magazzino/CED/bolle', '.mg-tabella tbody tr');
-      await p.waitForFunction(() => !document.querySelector('.mg-col-legami')?.innerText.includes('…'), null, { timeout: 15000 }).catch(() => {});
-      const colonna = await p.$$eval('.mg-tabella tbody tr', x => x.map(r => r.querySelectorAll('.mg-col-legami .mg-vai-ordine').length));
-      registro.controlla('colonna «Ordini aperti del fornitore», dalla bolla più recente: 1, 0, 1, 1, 2 (Delta nessuno; la più vecchia Alfa e Beta)',
+      // Dal 30/12/2026 gli ordini non sono più una colonna: stanno nella riga aperta, una alla volta.
+      await p.waitForFunction(() => !/…/.test(document.querySelector('.mg-tabella')?.innerText || '…'), null, { timeout: 15000 }).catch(() => {});
+      const ids = await p.$$eval('tr.mg-tr-bolla', x => x.map(r => r.dataset.bolla));
+      const colonna = [];
+      for (const id of ids) {
+        await p.click(`tr.mg-tr-bolla[data-bolla="${id}"] > td:nth-child(5)`);
+        colonna.push(await p.$$eval('tr.mg-tr-dentro .mg-vai-ordine', x => x.length));
+      }
+      registro.controlla('ordini aperti del fornitore nella riga aperta, dalla bolla più recente: 1, 0, 1, 1, 2 (Delta nessuno; la più vecchia Alfa e Beta)',
         JSON.stringify(colonna) === '[1,0,1,1,2]', JSON.stringify(colonna));
-      const link = await p.$eval('.mg-col-legami .mg-vai-ordine', a => a.getAttribute('href'));
-      await p.click('.mg-col-legami .mg-vai-ordine');
-      await p.waitForSelector('.mg-legami-pc .mg-vai-bolla', { timeout: 15000 }).catch(() => {});
+      await p.click(`tr.mg-tr-bolla[data-bolla="${ids[0]}"] > td:nth-child(5)`);
+      const link = await p.$eval('tr.mg-tr-dentro .mg-vai-ordine', a => a.getAttribute('href'));
+      await p.click('tr.mg-tr-dentro .mg-vai-ordine');
+      // Da PC (30/12/2026) gli ordini sono una tabella: le bolle stanno nella riga aperta.
+      await p.waitForSelector('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla', { timeout: 15000 }).catch(() => {});
       const pcOrdine = await p.evaluate(() => ({
-        aperto: document.querySelector('.mg-riga-ordine[aria-current="true"]')?.dataset.ordine,
-        bolle: document.querySelectorAll('.mg-legami-pc .mg-vai-bolla').length,
+        aperto: document.querySelector('.mg-ordini-pc tr.mg-tr-ordine[aria-current="true"]')?.dataset.ordine,
+        bolle: document.querySelectorAll('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla').length,
       }));
-      registro.controlla('un tocco: l\'ordine aperto a destra, con le bolle del fornitore', pcOrdine.aperto === link.split('=')[1] && pcOrdine.bolle >= 1, JSON.stringify(pcOrdine));
-      await p.click('.mg-legami-pc .mg-vai-bolla');
-      await p.waitForSelector('.mg-tabella tr.mg-evidenza', { timeout: 15000 }).catch(() => {});
-      registro.controlla('e ritorno: la bolla in evidenza nella tabella', (await p.$$('.mg-tabella tr.mg-evidenza')).length === 1);
+      registro.controlla('un tocco: la riga dell\'ordine aperta, con le bolle del fornitore', pcOrdine.aperto === link.split('=')[1] && pcOrdine.bolle >= 1, JSON.stringify(pcOrdine));
+      await p.click('.mg-ordini-pc tr.mg-arr-dentro a.mg-vai-bolla');
+      await p.waitForSelector('tr.mg-tr-bolla.mg-evidenza', { timeout: 15000 }).catch(() => {});
+      registro.controlla('e ritorno: la bolla in evidenza nella tabella', (await p.$$('tr.mg-tr-bolla.mg-evidenza')).length === 1);
 
       const errori = tutti.flatMap(x => x.errori).filter(x => !/Failed to load resource/.test(x));
       registro.controlla('nessun errore in console', errori.length === 0, errori.slice(0, 5).join(' | '));

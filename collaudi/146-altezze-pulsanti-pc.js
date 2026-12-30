@@ -236,12 +236,12 @@ module.exports = {
       await f.waitForTimeout(300);
       await misura(f, 'bolle', modo, 4);
       await tavola(f, 'Magazzino', modo);
-      await vai('#/magazzino/MNG/ordini', '.mg-due .mg-tabella tbody tr');
+      await vai('#/magazzino/MNG/ordini', '.mg-ordini-pc tbody tr');
       await misura(f, 'ordini aperti', modo, 4);
       await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
       await misura(f, 'arrivato', modo, 4);
-      await vai('#/magazzino/MNG/fornitori', '.mg-pf-blocco');
-      await f.evaluate(() => document.querySelectorAll('.mg-pf-blocco').forEach(d => { d.open = true; }));
+      await vai('#/magazzino/MNG/fornitori', '.mg-pf-pc');
+      await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
       await f.waitForTimeout(250);
       await misura(f, 'per fornitore', modo, 4);
       registro.controlla(`SAL e Magazzino, ${n}: nessun errore in console`, t.errori.length === 0, t.errori.slice(0, 3).join(' | '));

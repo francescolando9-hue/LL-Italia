@@ -20,9 +20,9 @@
 //
 // Qui non c'è nessun modo di arrivare alla rete: `interroga(testo, parametri)` viene da
 // src/dati-sql.js. Ogni domanda apre una connessione: per questo ogni lettura è UNA domanda.
-import { casoErroreDatabaseDecisioni } from './liste-decisioni.js';
+import { ID_MASSIMO_DATABASE, casoErroreDatabaseDecisioni } from './liste-decisioni.js';
 import {
-  NOMI_MS, PER_PAGINA, PER_PRECEDENTI, STATI, STATI_FILTRO, VALORI_DEL_FILTRO, chiaveConfronto, scegliFornitori, vistaRiga as vistaFattura,
+  ID_RIGA, NOMI_MS, PER_PAGINA, PER_PRECEDENTI, STATI, STATI_FILTRO, VALORI_DEL_FILTRO, chiaveConfronto, scegliFornitori, vistaRiga as vistaFattura,
 } from './lista-stato-fatture.js';
 import { COLORI, MAX_RIGHE_FATTURA, ordine as ordineEsiti, vistaRiga as vistaEsito } from './lista-esiti-righe.js';
 import { MAX_RIGHE, RIGHE_ELENCO, vistaValidazione } from './lista-validazioni.js';
@@ -45,7 +45,8 @@ export const OGGETTI = {
   scrivi: 'fatture.ScriviValidazione',
 };
 export const COLONNE = {
-  stato: ['Chiave', 'Fornitore', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'StatoFattura', 'DataPagamento', 'Scadenza', 'CopiaLeggibile'],
+  // `IdFattura` è il numero stabile della fattura: lo dà il database quando nasce, da 1.000.001, e non cambia più.
+  stato: ['Chiave', 'Fornitore', 'Numero', 'DataFattura', 'Commessa', 'Commesse', 'Totale', 'StatoFattura', 'DataPagamento', 'Scadenza', 'CopiaLeggibile', 'IdFattura'],
   // I due segni del giro: si usano per filtrare, non si consegnano.
   segni: ['NellElencoApp', 'UscitaIl'],
   esiti: ['Chiave', 'Tipo', 'Certificato', 'Riga', 'Occorrenza', 'Descrizione', 'Quantita', 'UnitaMisura', 'PrezzoUnitario', 'PrezzoTotale',
@@ -166,6 +167,7 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), a
   const comeFattura = r => vistaFattura({
     Title: r.Fornitore, Numero: r.Numero, DataFattura: r.DataFattura, Commessa: r.Commessa, Commesse: r.Commesse, Totale: r.Totale,
     Stato: r.StatoFattura, PagataIl: r.DataPagamento, Scadenza: r.Scadenza, Fattura: r.CopiaLeggibile, Chiave: r.Chiave,
+    ID: r.IdFattura,
   });
   let nomiLetti = null;
   async function nomiFornitori() {
@@ -213,6 +215,14 @@ export function creaDatabaseFatture({ interroga, sito, ora = () => Date.now(), a
         trovate.push(...righe.map(comeFattura).filter(r => gruppo.has(r.chiave)));
       }
       return trovate;
+    },
+    // La fattura con questo numero, o null. La colonna è `int`: un numero fuori misura non è di nessuna fattura.
+    async perId(id) {
+      if (!ID_RIGA.test(String(id)) || Number(id) > ID_MASSIMO_DATABASE) return null;
+      const { righe } = await leggi('stato', {
+        dove: `${IN_ELENCO} AND IdFattura = @idFattura`, ordine: 'Chiave', massimo: 1, parametri: { idFattura: { tipo: 'Int', valore: Number(id) } },
+      });
+      return righe.length ? comeFattura(righe[0]) : null;
     },
     async precedenti({ fornitore, data, chiave }) {
       if (!String(fornitore || '').trim()) return [];

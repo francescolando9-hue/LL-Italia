@@ -328,10 +328,10 @@ module.exports = {
       const suoi = daValidare.slice(richiestePrima).filter(x => x.impronta === U.impronta);
       registro.controlla('una sola richiesta `da-validare` per la Home, e il server gli ha dato solo le sue girate',
         suoi.length === 1 && suoi[0].idPersone.length === 1 && suoi[0].idPersone[0] === idDi('Operaio Uno'), JSON.stringify(suoi));
-      await U.pagina.click('#fatture-da-validare button.rie-riga');
+      await U.pagina.click('#fatture-da-validare a.rie-riga');
       await U.pagina.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 });
       const fornitore = (await U.pagina.innerText('#sf-scheda-fornitore')).trim();
-      registro.controlla('il clic sulla fattura apre la sua scheda', (await U.pagina.evaluate(() => location.hash)) === '#/stato-fatture/scheda' && [f1.Title, f2.Title].includes(fornitore), fornitore);
+      registro.controlla('il clic sulla fattura apre la sua scheda', /^#\/stato-fatture\/scheda(\?id=\d+)?$/.test(await U.pagina.evaluate(() => location.hash)) && [f1.Title, f2.Title].includes(fornitore), fornitore);
 
       // --- 3 Uno passa la segnalazione a Due ------------------------------------------
       registro.titolo('3 Operaio Uno passa la segnalazione a Operaio Due: chi l\'ha passata per ultimo');

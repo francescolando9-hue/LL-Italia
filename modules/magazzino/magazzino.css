@@ -118,11 +118,9 @@ tr.mg-aperta > td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione
 .mg-legami .mg-vai + .mg-vai { border-top: 1px solid var(--app-divisorio); }
 .mg-legami-niente { margin: 0; padding: 10px 0 0; }
 .mg-sotto-righe > p.mg-sottoriga:first-child { border-top: 0; margin: 0; }
-.mg-legami-pc .mg-legami { margin-top: 0; }
 .mg-link-cella { display: flex; align-items: center; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .mg-link-cella:hover { text-decoration: underline; }
 .mg-etic { font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
-.mg-titolo-ordine { margin: 4px 0 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
 
 /* Tabelle da PC (M4, M5, M6) */
 .mg-tabella-scorre { overflow-x: auto; }
@@ -152,6 +150,39 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 /* La scritta dell'Arrivato (Designer, 09/12/2026): una riga, 15 px, testo secondario */
 .mg-scritta { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: var(--app-testo-2); }
 
+/* Il numero della bolla in «Arrivato»: un collegamento alto 44 per foto. L'altezza di una
+   riga è la stessa prima e dopo la lettura delle bolle, se niente va a capo; i margini negativi la
+   prendono dallo spazio della riga. Il testo senza collegamento ha 11 sopra e sotto: su una riga
+   fa 44, su due tiene lo stesso spazio. Al tocco il collegamento è alto 56 (core/ui.css): il posto
+   è di 56 anche prima, e i margini riprendono la differenza. */
+.mg-num-bolla { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 44px; margin: -4px 0 -8px; font-size: 15px; color: var(--app-testo-2); }
+.mg-num-bolla > span { padding: 11px 0; }
+.mg-num-frase { display: inline-block; }
+.mg-num-bolla a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--blu); font-weight: 600; text-decoration: none; }
+.mg-num-bolla a:hover { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-num-bolla { min-height: var(--tocco); margin: -10px 0 -12px; }
+  .mg-num-bolla > span { padding: 17px 0; }
+}
+/* Al telefono, foto trovate e mancanti insieme: la frase su una riga sua, subito sotto i collegamenti. */
+.mg-corpo-riga > .mg-num-bolla > a ~ span { flex-basis: 100%; padding-top: 0; }
+td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
+
+/* Il fornitore (Arrivato, Bolle, Ordini) e l'ordine (Per fornitore) come collegamenti: alti 44, 56 al
+   tocco (core/ui.css). Lo spazio sopra e sotto il testo si toglie coi margini negativi, uguali: la riga
+   non cresce, e un nome su due righe non finisce sopra il testo vicino. Al telefono nella bolla aperta,
+   sotto la riga della bolla, cresce: fra due comandi restano 8 px. */
+.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine {
+  display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 11px 0; margin: -11px 0; color: var(--blu); font-weight: 600; text-decoration: none;
+}
+.mg-pf-ordine-testa > .mg-vai-ordine { align-self: flex-start; }
+:is(.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine):is(:hover, :focus-visible) { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine { padding: 17px 0; margin: -17px 0; }
+  .mg-bolla-da .mg-vai-fornitore { margin: -6px 0 -17px; }
+  .mg-vai-fornitore + .mg-vai-fornitore { margin-left: 4px; }
+}
+
 /* C16: stati vuoti neutri */
 .mg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
 .mg-tondo { width: 56px; height: 56px; border-radius: 50%; background: var(--app-tenue); display: grid; place-items: center; font-size: 24px; }
@@ -175,8 +206,6 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
   .mg-piede { padding: 14px 20px; }
   .mg-pad { padding: 20px 20px 12px; }
   .mg-scheda + .mg-scheda { margin-top: 24px; }
-  .mg-due { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 24px; align-items: start; }
-  .mg-due > .mg-scheda + .mg-scheda { margin-top: 0; }
 }
 
 /* Per fornitore (dalla 0.63.0, consegna §7): un blocco richiudibile per fornitore.
@@ -203,7 +232,6 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-pf-ordine + .mg-pf-ordine { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-ordine-testa { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
 .mg-pf-sottorighe .mg-sottoriga { flex-wrap: wrap; }
-.mg-pf-tabella { font-size: 16px; }
 .mg-pf-bolle { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-sommario-bolle { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 16px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); cursor: pointer; list-style: none; }
 .mg-pf-sommario-bolle::-webkit-details-marker { display: none; }
@@ -215,7 +243,7 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
    segmenti; «Fornitore non ancora letto» in app-testo-2; da PC la riga si apre al
    clic e sotto mostra gli articoli; «Apri la foto» nella bolla aperta. */
 .mg-non-letto { color: var(--app-testo-2); }
-.mg-tr-bolla { cursor: pointer; }
+.mg-tr-bolla, .mg-tr-ordine, .mg-tr-fornitore { cursor: pointer; }
 .mg-tr-bolla:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-tabella tr.mg-aperta td { background: var(--app-tenue); }
 .mg-tabella tr.mg-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
@@ -248,3 +276,98 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 
 /* «In ritardo» (Designer, n. 71 e 10): ambra, va guardato; bordo 2 px app-attesa, testo app-testo 15 semibold. */
 .mg-in-ritardo { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 10px; border: 2px solid var(--app-attesa); border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--app-testo); }
+
+/* «Arrivato» da PC (30/12/2026): una riga per bolla, alta circa 52, col solo filo sotto. */
+.mg-arr-filtri { align-items: center; }
+.mg-arr-filtri .mg-pf-cerca { min-width: 440px; }
+.mg-arr-conto { font-size: 15px; color: var(--app-testo-2); }
+.mg-arrivi { table-layout: fixed; min-width: 900px; }
+.mg-c-data { width: 11%; }
+.mg-c-fornitore { width: 18%; }
+.mg-c-bolla { width: 17%; }
+.mg-c-fase { width: 20%; }
+.mg-arr-fase { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-c-apri { width: 56px; }
+.mg-arrivi > tbody > tr.mg-arr-riga > td { height: 52px; padding-top: 6px; padding-bottom: 6px; overflow-wrap: break-word; }
+.mg-arrivi > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+.mg-arr-cosa { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; min-width: 0; }
+.mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }
+.mg-trovato { font-weight: 600; }
+.mg-arr-riga .mg-da-confermare { font-size: 14px; line-height: 1.3; }
+.mg-apri { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.mg-apri[aria-expanded="true"] .mg-va-apri { transform: rotate(90deg); }
+.mg-apri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-arrivi tr.mg-arr-riga:has(.mg-apri:focus-visible) { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-arrivi tr:is(.mg-tr-bolla, .mg-tr-ordine, .mg-tr-fornitore):hover > td { background: var(--app-tenue); }
+.mg-tabella tr.mg-arr-dentro > td { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); padding: 4px 20px 12px; }
+.mg-arr-articoli { width: 100%; max-width: 880px; margin: 0 auto; border-collapse: collapse; font-size: 15px; }
+.mg-tabella .mg-arr-articoli th { height: 32px; font-size: 14px; background: none; }
+.mg-tabella .mg-arr-articoli td { padding: 8px 12px; text-align: center; }
+.mg-arr-niente { padding-top: 24px; padding-bottom: 24px; text-align: center; }
+.mg-arr-piede { font-size: 14px; }
+@media (any-pointer: coarse) {
+  .mg-apri { width: 56px; min-height: 56px; }
+  .mg-c-apri { width: 68px; }
+}
+
+/* Il riquadro ha già il suo anello di fuoco: niente secondo bordo sul campo dentro. */
+.mg-arr-filtri .mg-pf-cerca input:focus-visible { outline: none; }
+
+/* «Bolle» da PC (30/12/2026): la tabella di «Arrivato» (.mg-arrivi) con le sue colonne. */
+.mg-b-quando { width: 192px; }
+.mg-b-fornitore { width: 17%; }
+.mg-b-bolla { width: 13%; }
+.mg-b-fase { width: 14%; }
+.mg-b-stato { width: 168px; }
+.mg-arrivi.mg-bolle-pc > tbody > tr.mg-arr-riga > td { padding-left: 8px; padding-right: 8px; }
+.mg-arrivi.mg-bolle-pc > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+.mg-bol-quando { white-space: nowrap; }
+.mg-bol-testo { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Due fornitori stanno sulla stessa riga: se non ci stanno si accorciano coi puntini. */
+.mg-bol-fornitori { display: flex; justify-content: center; gap: 12px; min-width: 0; white-space: nowrap; }
+.mg-bol-fornitori > * { flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.mg-bol-fornitori > .mg-vai-fornitore { display: block; line-height: 22px; }
+.mg-bol-fornitori > .mg-bol-altri-fornitori { flex: none; }
+.mg-bol-stato { position: relative; }
+.mg-solo-lettore { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mg-bol-altri {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer; border-radius: 8px;
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--app-bordo-azione);
+}
+.mg-bol-altri[hidden] { display: none; }
+.mg-bol-altri:hover { text-decoration: underline; }
+.mg-bol-altri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+/* La riga aperta: articoli, chi l'ha mandata, ordini e foto, in una colonna al centro. */
+.mg-bol-dentro { max-width: 880px; margin: 0 auto; text-align: center; font-size: 15px; }
+.mg-bol-riga { margin: 0; padding: 10px 0 0; }
+.mg-bol-mandata { color: var(--app-testo-2); }
+.mg-bol-titolo { margin: 0; padding: 10px 0 0; font-weight: 600; color: var(--app-testo-2); }
+.mg-bol-vie { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; row-gap: 8px; }
+.mg-bol-dentro .mg-foto-riga { display: flex; justify-content: center; background: none; padding: 8px 0 4px; }
+/* «Ordini aperti» da PC (30/12/2026): la tabella di «Bolle» con le sue colonne. */
+.mg-o-quando { width: 152px; }
+.mg-o-consegna { width: 208px; }
+.mg-ord-consegna { white-space: nowrap; }
+/* La pillola non sposta la data: stessa altezza delle date senza pillola. */
+.mg-ord-data { display: flex; align-items: center; justify-content: center; }
+.mg-arr-cosa > .mg-in-ritardo { flex: none; align-self: center; margin-left: 0; }
+/* «Per fornitore» da PC (30/12/2026): la stessa tabella, una riga per fornitore. */
+.mg-pf-c-materiali { width: 168px; }
+.mg-pf-c-ultimo { width: 160px; }
+.mg-pf-c-ordini { width: 208px; }
+.mg-pf-c-bolle { width: 96px; }
+.mg-pf-ord { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 16px; }
+.mg-pf-ord > .mg-in-ritardo { margin-left: 0; }
+.mg-bol-vie .mg-pf-bolla { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.mg-pf-materiali { table-layout: fixed; }
+.mg-pf-materiali .mg-arr-cosa .mg-da-confermare { margin: 0; }
+.mg-pf-c-q { width: 112px; }
+.mg-pf-c-u { width: 88px; }
+.mg-pf-c-d { width: 136px; }
+.mg-ord-altre, .mg-ord-sciolta { align-self: center; }
+.mg-bol-dentro .mg-ord-vie { column-gap: 16px; }
+.mg-bol-coda { display: inline-flex; align-items: center; gap: 16px; white-space: nowrap; }
+@media (any-pointer: coarse) {
+  .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-vie .mg-pf-bolla, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
+}

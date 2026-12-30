@@ -19,6 +19,8 @@ import { chiaveTelefono, firmaConTelefono, chiaveSupportata, inBase64Url } from 
 import { testoDaFirmare } from './firma.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 import { aDavanti } from '../../core/parole.js';
+import { codiceValido } from '../../core/cantieri.js';
+import { scappaHtml } from '../../core/impostazioni.js';
 
 const CHIAVE_STATO = 'llitalia.statoFatture';
 const SCADENZA_MS = 20000;
@@ -38,6 +40,28 @@ export function salvaStatoLocale(modifiche) {
     localStorage.setItem(CHIAVE_STATO, JSON.stringify(dati));
   } catch { /* memoria piena: si ricontrolla la volta dopo */ }
   return dati;
+}
+
+// --- I collegamenti alla scheda di una fattura --------------------------------------
+// La chiave della fattura contiene la partita IVA e non va mai nell'indirizzo (collaudo 53): l'indirizzo porta il
+// numero di riga (`id`) che dà la funzione, e la fattura la trova la funzione, con gli stessi controlli. Senza numero
+// (funzione di prima, o una fonte che non ne ha) non c'è indirizzo: resta il pulsante, o il testo.
+export const ROTTA_SCHEDA = '#/stato-fatture/scheda';
+export const hrefScheda = id => (id ? `${ROTTA_SCHEDA}?id=${encodeURIComponent(id)}` : '');
+// Il comando che apre una scheda: collegamento con l'indirizzo, pulsante senza. `apre` va dopo «<», `chiude` dopo «</».
+export const comandoScheda = id => (id
+  ? { apre: `a href="${scappaHtml(hrefScheda(id))}"`, chiude: 'a' } : { apre: 'button type="button"', chiude: 'button' });
+
+// Il clic semplice, che l'app può prendere per sé; con Ctrl, Maiusc o il tasto centrale il browser apre un'altra scheda.
+export const clicSemplice = ev => ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey;
+
+// Un nome o un numero che porta alla sua pagina: tutto l'aspetto sta qui e nella classe. Senza indirizzo resta testo.
+export const collegamento = (testo, href, classe) => (href && testo ? `<a class="${classe}" href="${scappaHtml(href)}">${scappaHtml(testo)}<span class="${classe}-segno"></span></a>` : scappaHtml(testo));
+
+// Le commesse di una fattura («BRU, MNG»): ogni codice che l'app conosce porta allo Stato fatture del cantiere.
+export function commesseCollegate(testo, classe) {
+  return String(testo || '').split(/([A-Za-z0-9.]+)/).map(x => (codiceValido(x)
+    ? collegamento(x, `#/stato-fatture?cantiere=${encodeURIComponent(x)}`, classe) : scappaHtml(x))).join('');
 }
 
 // --- Le scelte del filtro «Stato» (dalla 0.58.1), in quest'ordine, dopo

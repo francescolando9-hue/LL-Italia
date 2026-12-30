@@ -67,4 +67,15 @@ function creaPagina({ browser, registro, porta }) {
   return { conPagina, daAltri };
 }
 
-module.exports = { creaPagina };
+// Dal 30/12/2026 «Mostra» e «Scadenza» stanno dietro «Altri filtri»: si aprono prima di usarli.
+async function apriFiltri(p) {
+  if (await p.$eval('#gf-altri-filtri', x => x.getAttribute('aria-expanded')) !== 'true') await p.click('#gf-altri-filtri');
+}
+const scegliFiltro = async (p, sel, valore) => { await apriFiltri(p); return p.selectOption(sel, valore); };
+const scriviFiltro = async (p, sel, valore) => { if (sel !== '#gf-f-fornitore') await apriFiltri(p); return p.fill(sel, valore); };
+
+// Lo stato di una riga dell'elenco, da passare a `$eval`/`$$eval` come testo: quello scritto o, se tace perché lo dice il
+// gruppo («Da codificare», «Da autorizzare», 30/12/2026), quello del gruppo.
+const STATO_RIGA = String.raw`(r => { const s = r.querySelector('.gf-stato'); return (s ? s.textContent : { 'da-codificare': 'Da codificare', 'da-autorizzare': 'Da autorizzare' }[r.dataset.stato] || '').replace(/[⟳\s]+/g, ' ').trim(); })`;
+
+module.exports = { creaPagina, STATO_RIGA, apriFiltri, scegliFiltro, scriviFiltro };

@@ -13,13 +13,12 @@
 .gf-pulsanti { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* «Chiudi il giro» e «Giro straordinario» alti uguali, 56 (anche dove la barra abbassa i secondari a 54). */
 .gf-testa .gf-pulsanti .btn { width: auto; height: var(--tocco); min-height: var(--tocco); }
-/* I numeri sono un'equazione (Designer, n. 53): etichetta 15 app-testo-2, numero 17 semibold app-testo,
-   «=» e «+» 17 app-testo-2 con 8 px per lato; dopo il filo di 1 px i numeri che non entrano nella somma. */
-.gf-numeri { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; font-size: 15px; }
-.gf-et { font-size: 15px; color: var(--app-testo-2); }
-.gf-numero strong { font-size: 17px; font-weight: 600; color: var(--app-testo); }
-.gf-op { font-size: 17px; color: var(--app-testo-2); }
-.gf-filo { align-self: stretch; width: 1px; min-height: 24px; margin: 0 8px; background: var(--app-divisorio); }
+/* I numeri (30/12/2026): «72 da fare» in 17, poi in 15 grigio di che cosa sono fatti. Gli zeri non si scrivono. */
+.gf-numeri { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; font-size: 15px; color: var(--app-testo-2); }
+.gf-numero { white-space: nowrap; }
+.gf-numero strong { font-weight: 600; color: var(--app-testo); }
+.gf-da-fare { font-size: 17px; color: var(--app-testo); }
+.gf-vecchio { font-weight: 600; color: var(--app-attesa-testo); }
 .gf-filtro { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
 /* Menù e campi con lo stile dell'app (Designer, 18/12/2026): bordo 2 px app-bordo-campo,
    raggio dell'app, la freccia la disegna ui.css; il valore vuoto in app-testo-2. */
@@ -115,11 +114,10 @@
 .gf-fornitore { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf-totale { flex: none; }
 .gf-riga-sotto { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--app-testo-2); }
-.gf-riga-numero { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Raggruppato per gruppo (n. 57): testata alta 56, nome 16 semibold app-testo e numero dopo il «·». */
+/* Raggruppato per gruppo (n. 57): nome 16 semibold app-testo e numero dopo il «·»; il pulsante del blocco sulla stessa riga. */
 .gf-gruppo-elenco + .gf-gruppo-elenco { border-top: 1px solid var(--app-divisorio); }
 .gf-gruppo-testa {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 56px; padding: 6px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 44px; padding: 5px 12px;
   background: var(--app-pagina); border-bottom: 1px solid var(--app-divisorio);
 }
 .gf-gruppo-testa h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--app-testo); }
@@ -150,16 +148,34 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-gruppo-freccia { color: var(--app-testo-2); font-size: 20px; transition: transform .15s; }
 .gf-gruppo-chiuso[open] .gf-gruppo-freccia { transform: rotate(90deg); }
 
-/* Testa compatta della scheda (n. 75): fornitore 18 semibold e «· 102/2026» 15 app-testo-2, importo a destra;
-   sotto, parti che non si spezzano, col «·» che va a capo con la sua parte; poi l'imponibile. */
-.gf-testa-fattura { margin: 0 0 8px; }
+/* Testa della scheda (30/12/2026): fornitore e importo in 18 semibold; sotto, numero, data e società a sinistra e la
+   scadenza a destra, sotto l'importo. Scaduta è rossa, come nello Stato fatture. */
+.gf-testa-fattura { margin: 0 0 12px; }
 .gf-fattura h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 2px; font-size: 18px; font-weight: 600; }
-.gf-numero-scheda { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .gf-totale-scheda { flex: none; }
-.gf-riga-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
-.gf-parte { white-space: nowrap; }
+/* Un nome o un numero che porta alla sua pagina (Designer, 30/12/2026): blu, 600, «›» in coda (fuori dal testo che si copia), sottolineato al
+   passaggio e col fuoco. La zona da premere, 32 col mouse e 56 al tocco, non sposta le righe. */
+.gf-nesso { --gf-zona: 16px; position: relative; color: var(--blu); font-weight: 600; text-decoration: none; }
+.gf-nesso:hover, .gf-nesso:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.gf-nesso-segno::before { content: '\00a0›'; }
+button.gf-nesso { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.gf-nesso::after { content: ''; position: absolute; inset: min(0px, calc(50% - var(--gf-zona))) min(0px, calc(50% - var(--gf-zona))); }
+@media (any-pointer: coarse) {
+  .gf-nesso { --gf-zona: 28px; }
+  .gf-nesso + .gf-nesso { margin-left: 18px; }
+  .gf-codifiche-date li:has(.gf-nesso) ~ li:has(.gf-nesso) { margin-top: 42px; }
+}
+.gf-riga-dati { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 0; font-size: 15px; color: var(--app-testo-2); }
+.gf-numero-scheda { min-width: 0; overflow-wrap: anywhere; }
+.gf-scadenza-scheda { flex: none; }
+.gf-scaduta { font-weight: 600; color: var(--app-errore); }
+/* «Per l'ufficio», in fondo dopo le righe. */
 .gf-ufficio { margin: 0 0 8px; font-size: 15px; }
 .gf-ufficio summary { cursor: pointer; color: var(--app-testo-2); min-height: 32px; display: flex; align-items: center; }
+.gf-dati.gf-dati-interi { grid-template-columns: minmax(0, 1fr); }
+.gf-dati.gf-dati-interi dd { font-weight: 400; }
+.gf-motivi-interi { margin: 0; padding: 0; list-style: none; }
+.gf-motivi-interi li + li { margin-top: 4px; }
 /* Dove la fase è la proposta del giro: «Fase · proposta» (n. 58). */
 .gf-proposta { font-weight: 400; font-size: 15px; color: var(--app-testo-2); }
 /* Quattro menù alti 56 in 2×2, 8 px fra l'uno e l'altro (n. 75); il campo che manca ha il bordo «manca» (n. 58). */
@@ -175,7 +191,7 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-errore-comando { font-size: 15px; }
 .gf-scelte .gf-errore-comando .btn { min-height: 44px; }.gf-dati { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
 .gf-dati div { min-width: 0; }
-.gf-dati dt { font-size: 13px; color: var(--app-testo-2); }
+.gf-dati dt { font-size: 14px; color: var(--app-testo-2); }
 .gf-dati dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .gf-motivo-blocco { margin: 0 0 8px; font-size: 15px; color: var(--app-attesa-testo); }
 .gf-decisa, .gf-nota-stato { margin: 0 0 8px; font-size: 15px; }
@@ -204,7 +220,7 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-righe td.gf-desc .gf-pallino { position: absolute; left: 6px; top: 11px; margin: 0; }
 .gf-righe .gf-riga-codifica td, .gf-righe .gf-intesta-codifica th { text-align: left; }
 .gf-desc { overflow-wrap: anywhere; }
-.gf-motivo { display: block; font-size: 13px; }
+.gf-motivo { display: block; font-size: 14px; color: var(--app-testo-2); }
 .gf-pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .gf-verde { background: var(--app-ok); }
 .gf-giallo { background: var(--app-attesa); }
@@ -297,14 +313,20 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-filtri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 15px; }
 .gf-filtri[hidden] { display: none; }
 .gf-filtro-campo { display: inline-flex; align-items: center; gap: 8px; }
-/* 190, 132 e 168: «Mostra», «Fornitore» e «Scadenza» stanno sempre sulla prima riga; a capo vanno i conti e «Togli i
-   filtri». Menù e data non si stringono: col menù largo quanto il contenitore (.gf-menu) la data si leggeva «31/12/2». */
-.gf-filtri input[type="search"] { width: 190px; }
+/* 190, 132 e 168: «Fornitore», «Altri filtri», «Mostra» e «Scadenza» stanno sulla prima riga; a capo vanno i conti e
+   «Togli i filtri». Menù e data non si stringono: col menù largo quanto il contenitore (.gf-menu) la data si leggeva
+   «31/12/2». */
+.gf-filtri input[type="search"] { flex: none; width: 190px; }
+.gf-filtri > .btn { width: auto; }
+.gf-filtri-altri { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.gf-filtri-altri[hidden] { display: none; }
 .gf-filtro-campo .gf-menu { flex: none; width: 132px; }
 .gf-filtri input[type="date"] { flex: none; width: 168px; }
 .gf-filtri-stato { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.gf-filtri-stato .btn { width: auto; min-height: 44px; }
-.gf-riga-scadenza { display: block; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+.gf-filtri-stato:empty { display: none; }
+.gf-filtri-stato .btn { width: auto; }
+.gf-riga-scadenza { flex: none; white-space: nowrap; }
+.gf-voce-scadenza { font-size: 15px; }
 .gf-voce-scadenza { color: var(--app-testo); }
 .gf-pannello-filtro { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
 .gf-cadute { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
@@ -324,11 +346,11 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 
 /* B2 (21/12/2026): i dubbi della fattura sopra la codifica, con la causa in parole. Un filetto a sinistra,
    non un riquadro dentro la scheda; rosso e giallo col pallino delle righe. */
+.gf-dubbi[hidden], .gf-dubbio[hidden] { display: none; }
 .gf-dubbi { margin: 0 0 12px; padding: 2px 0 2px 12px; border-left: 4px solid var(--app-attesa); }
 .gf-dubbi ul { margin: 0; padding: 0; list-style: none; }
 .gf-dubbio { margin: 0; padding: 3px 0; font-size: 15px; color: var(--app-testo); }
-.gf-fonte, .gf-nessun-dubbio { margin: 4px 0 0; font-size: 15px; }
-.gf-nessun-dubbio { margin: 0 0 12px; }
+.gf-fonte { margin: 0 0 8px; font-size: 15px; }
 .gf-sola-lettura { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); }
 .gf-toglie { margin: 0; font-size: 15px; font-weight: 600; color: var(--app-testo); }
 
@@ -336,16 +358,15 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
    codifica già data come testo. */
 .gf-parte-elenco + .gf-parte-elenco { border-top: 2px solid var(--app-bordo-scheda); }
 .gf-parte-testa { margin: 0; padding: 12px 12px 8px; font-size: 17px; font-weight: 700; color: var(--app-testo); }
-.gf-riga-breve { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
-.gf-codifica-data { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
+.gf-riga-breve { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--app-testo-2); text-align: left; }
+/* La codifica già data su una riga sola (30/12/2026). */
+.gf-codifica-data { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
 .gf-codifiche-date { list-style: none; margin: 0 0 8px; padding: 0; }
 .gf-codifiche-date li { font-size: 15px; line-height: 22px; }
 .gf-codifiche-date .gf-righe-codifica { color: var(--app-testo-2); white-space: nowrap; }
-.gf-codifica-data dt { font-size: 15px; color: var(--app-testo-2); }
-.gf-codifica-data dd { margin: 0; font-weight: 600; }
-.gf-codifica-data .gf-vuoto-testo { font-weight: 400; color: var(--app-testo-2); }
+.gf-codifica-data .gf-vuoto-testo { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .gf-codifica-riga { display: block; font-size: 15px; font-weight: 600; }
-.gf-commessa-sbagliata { margin: 0 0 12px; font-size: 15px; }
+.gf-commessa-sbagliata { margin: 0 0 8px; font-size: 15px; }
 .gf-gruppo li label .gf-voce-blocco { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 6px 0; }
 .gf-voce-fattura { font-weight: 600; }
 /* La regola sul primo span della voce allargava anche «Già pagata» per tutta la riga. */
@@ -354,3 +375,17 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 .gf-voce-dubbio { color: var(--app-testo); }
 .gf-gruppo li + li { border-top: 1px solid var(--app-divisorio); }
 .gf-gruppo li .gf-num { flex: none; }
+
+/* --- La pagina che si segue (30/12/2026, regola di pagina del Designer): sopra le colonne titolo, una riga di numeri coi
+   due pulsanti, una di filtri; circa 150 px in tutto. Col solo mouse i comandi di testa sono alti 40; con uno schermo a
+   tocco restano i 56 di core/ui.css. --- */
+.gf-vista:has(> .gf-pc) > .titolo-pagina { margin-bottom: 8px; }
+.gf-piede-elenco { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 16px; border-top: 1px solid var(--app-divisorio); font-size: 14px; color: var(--app-testo-2); }
+.gf-piede-elenco strong { font-weight: 400; }
+/* La copia che manca o non si apre: un avviso piccolo in alto, non una colonna gialla. */
+.gf-colonna[data-colonna="pdf"] > .avviso { align-self: flex-start; margin: 12px; padding: 8px 12px; font-size: 15px; }
+@media not all and (any-pointer: coarse) {
+  .gf-pc .gf-testa .gf-pulsanti .btn, .gf-pc .gf-filtri .btn { height: 40px; min-height: 40px; padding-block: 0; }
+  .gf-pc .gf-filtri .gf-menu, .gf-pc .gf-filtri .gf-campo-testo { height: 40px; min-height: 40px; padding-block: 0; }
+  .gf-pc .gf-gruppo-testa .btn { min-height: 32px; padding: 0 10px; font-size: 15px; }
+}

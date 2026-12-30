@@ -278,7 +278,7 @@ module.exports = {
     });
     registro.controlla(`sopra il PDF «${testaPdf.di}» a sinistra e «Apri in una pagina nuova» a destra`, /^Fattura P-\d+$/.test(testaPdf.di) && testaPdf.nuova === 'Apri in una pagina nuova' && testaPdf.visibile && testaPdf.aDestra && testaPdf.stessaRiga, JSON.stringify(testaPdf));
     // N3 (2° giro della prova): ricaricata la pagina, la stessa fattura; la
-    // chiave (con la partita IVA) mai nell'indirizzo.
+    // chiave (con la partita IVA) mai nell'indirizzo, che porta il numero di riga.
     const numeroPrima = (await testo(F.pagina, '#sf-scheda-fornitore')).trim();
     await F.pagina.reload();
     await F.pagina.waitForSelector('#sf-scheda-fornitore', { timeout: 20000 }).catch(() => {});
@@ -286,7 +286,7 @@ module.exports = {
     const dopoRicarica = { url: F.pagina.url(), fornitore: (await testo(F.pagina, '#sf-scheda-fornitore').catch(() => '')).trim(), numero: (await testo(F.pagina, '#sf-pdf-di').catch(() => '')).trim() };
     // Revisore 0.62.0, punto 15: col numero della fattura, non solo col fornitore.
     registro.controlla(`N3: ricaricata la pagina resta la stessa fattura («${testaPdf.di}»), e l'indirizzo non ha la chiave`,
-      /#\/stato-fatture\/scheda$/.test(dopoRicarica.url) && dopoRicarica.fornitore === numeroPrima && dopoRicarica.numero === testaPdf.di && !dopoRicarica.url.includes(k1.Title), JSON.stringify(dopoRicarica));
+      /#\/stato-fatture\/scheda\?id=\d+$/.test(dopoRicarica.url) && dopoRicarica.fornitore === numeroPrima && dopoRicarica.numero === testaPdf.di && !dopoRicarica.url.includes(k1.Title), JSON.stringify(dopoRicarica));
     await F.pagina.click('#sf-gira-apri');
     await F.pagina.waitForSelector('#sf-gira-pannello #sf-gira-persona:not([disabled])', { timeout: 20000 });
     const scelte = await F.pagina.$$eval('#sf-gira-persona option', x => x.map(o => o.textContent));

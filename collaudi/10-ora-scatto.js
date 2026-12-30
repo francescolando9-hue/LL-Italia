@@ -9,14 +9,19 @@
 // Il fuso del telefono è fissato a Europe/Rome, altrimenti le attese
 // cambierebbero a seconda di dove gira il collaudo — e la macchina che lo
 // esegue di solito sta a UTC.
+const fs = require('fs');
 const { nuovoTelefono, configura, materiale } = require('./aiuto');
 
 const FUSO = 'Europe/Rome';
+// La stessa di materiale.js. Copiando il materiale in un'altra copia di lavoro la data del file si perde, e il collaudo
+// era rosso senza un difetto (30/12/2026): la rimette lui.
+const DATA_COPIA = new Date('2026-08-20T10:15:00+02:00');
 
 module.exports = {
   nome: 'Ora dello scatto: EXIF, non ora dell’invio',
 
   async esegui({ browser, app, flow, registro, aiuto }) {
+    fs.utimesSync(materiale('copia-whatsapp.jpg'), DATA_COPIA, DATA_COPIA);
     const { contesto, pagina, errori } = await nuovoTelefono(browser, { timezoneId: FUSO });
     // Dalla 0.73.0 (n. 64) nome del file, peso e motivo tecnico stanno in «Per l'ufficio», che vede solo chi
     // amministra: questo collaudo legge quelle righe, quindi il telefono di prova amministra.

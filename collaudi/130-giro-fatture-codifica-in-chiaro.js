@@ -24,6 +24,7 @@
 //      10:23): a 1328 230, 508 e 286; a 1341 243, 508 e 286; a 1366 268, 508 e 286; a 1440 296, 508 e 332; a 1520 296 e 560.
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
+const { scegliFiltro } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 52; // +52 app, +53 funzioni
 const attesa = ms => new Promise(r => setTimeout(r, ms));
@@ -104,14 +105,15 @@ module.exports = {
         const misura = () => p.evaluate(sel => {
           const q = s => { const x = document.querySelector(s); return x ? x.getBoundingClientRect() : null; };
           const c = q(sel);
-          const d = q('#gf-dubbi');
+          const riquadro = document.querySelector('#gf-dubbi');
+          const d = riquadro && riquadro.checkVisibility() ? riquadro.getBoundingClientRect() : null;
           const colonna = document.querySelector('[data-colonna="scheda"]');
           return {
             codifica: c && [Math.round(c.top), Math.round(c.bottom)], dubbi: d && Math.round(d.top), barra: Math.round(q('.gf-scelte').top),
             scorsa: colonna.scrollTop, menu: document.querySelectorAll('.gf-fattura select[data-campo]:not([disabled])').length,
           };
         }, CHIARA);
-        const siVede = v => v.codifica !== null && v.scorsa === 0 && v.codifica[1] > v.codifica[0] && v.codifica[1] <= v.barra && (v.dubbi === null || v.codifica[1] <= v.dubbi);
+        const siVede = v => v.codifica !== null && v.scorsa === 0 && v.codifica[1] > v.codifica[0] && v.codifica[1] <= v.barra && (v.dubbi === null || v.dubbi < v.codifica[0]);
         const k = await apri('102/2026');
         await scelta('c');
         await apri('102/2026');
@@ -119,7 +121,7 @@ module.exports = {
         const v = await misura();
         const voci = await testi('.gf-codifiche-date li');
         const attese = vociDi(eventi(k));
-        registro.controlla('102/2026, «Autorizza» acceso: tutte le codifiche in chiaro, sopra la barra e prima dei dubbi, senza scorrere', siVede(v) && v.dubbi !== null && attese.length > 1 && voci.join('|') === attese.join('|'), `${JSON.stringify(v)} · ${voci.join(' | ')} · attese ${attese.join(' | ')}`);
+        registro.controlla('102/2026, «Autorizza» acceso: tutte le codifiche in chiaro, sopra la barra e dopo i dubbi (30/12/2026), senza scorrere', siVede(v) && attese.length > 1 && voci.join('|') === attese.join('|'), `${JSON.stringify(v)} · ${voci.join(' | ')} · attese ${attese.join(' | ')}`);
         registro.controlla('fra i dubbi non c\'è più da dove veniva la proposta: la codifica l\'ha data una persona', !FONTE.test(await testo('.gf-fattura')), await testo('#gf-dubbi'));
         registro.dice(`spazio libero fra la codifica e la barra a ${width}`, `${v.codifica ? v.barra - v.codifica[1] : '—'} px (una voce ne prende 22)`);
         registro.controlla('sotto restano i menù: si può ancora correggere, e la codifica non è ripetuta nelle righe', v.menu > 0 && await p.$('.gf-codifica-riga') === null, String(v.menu));
@@ -140,14 +142,14 @@ module.exports = {
         await apri('105/2026');
         await p.waitForSelector('#gf-autorizza:not([disabled])');
         const u = await misura();
-        const campi = await testi('.gf-codifica-data dd');
-        registro.controlla('105/2026, una codifica sola: i quattro campi come testo, sopra la barra e prima dei dubbi', siVede(u) && u.dubbi !== null && !FONTE.test(await testo('.gf-fattura')) && campi.join('|') === ['BOS', lav.fase, lav.attivita, lav.nome].join('|'), `${JSON.stringify(u)} · ${campi.join(' | ')} · ${await testo('#gf-dubbi')}`);
+        const campi = await testi('.gf-codifica-data [data-campo-testo]');
+        registro.controlla('105/2026, una codifica sola: i quattro campi come testo, su una riga, sopra la barra e dopo i dubbi', siVede(u) && !FONTE.test(await testo('.gf-fattura')) && campi.join('|') === ['BOS', lav.fase, lav.attivita, lav.nome].join('|'), `${JSON.stringify(u)} · ${campi.join(' | ')} · ${await testo('#gf-dubbi')}`);
       }, { width, height });
     }
 
     registro.titolo('2 Autorizzata da una persona: testo al posto dei menù');
     await conPagina(async ({ p, apri, scelta, testo, testi, eventi, finoA, inParole, vociDi }) => {
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const k = await apri('102/2026');
       await scelta('c');
       await apri('102/2026');
@@ -169,7 +171,7 @@ module.exports = {
     for (const aperta of [false, true]) {
       await conPagina(async ({ p, apri, scelta, gruppo, regole, eventi, finoA, testi, premi, chiaveDi }) => {
         const dove = aperta ? 'con la 102/2026 aperta, sotto i comandi' : 'in testa, col nome';
-        await p.selectOption('#gf-filtro', 'tutte'); // autorizzata a video, la 102 resta nell'elenco e si può riaprire
+        await scegliFiltro(p, '#gf-filtro', 'tutte'); // autorizzata a video, la 102 resta nell'elenco e si può riaprire
         const k = await apri('102/2026');
         await scelta('c');
         regole.push({ azione: 'decidi', volte: 1, ritardo: 3000, giu: true }, { azione: 'decidi', volte: 1, giu: true });
@@ -193,7 +195,7 @@ module.exports = {
       });
     }
     await conPagina(async ({ p, apri, scelta, gruppo, regole, eventi, finoA, testi, premi, chiaveDi }) => {
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const k = await apri('102/2026');
       await scelta('c');
       regole.push({ azione: 'decidi', volte: 1, ritardo: 3000, giu: true });
@@ -210,7 +212,7 @@ module.exports = {
       registro.controlla('«Riprova» da lì rimanda la codifica, e l\'avviso se ne va', tipi(eventi(k)) === 'C C C' && await p.$('.gf-avviso') === null, tipi(eventi(k)));
     });
     await conPagina(async ({ p, apri, scelta, gruppo, regole, eventi, finoA, testi, premi, chiaveDi }) => {
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const k = await apri('102/2026');
       await scelta('c');
       regole.push({ azione: 'decidi', volte: 1, ritardo: 3000, giu: true });
@@ -230,7 +232,7 @@ module.exports = {
     });
     for (const [nome, caso] of [['già autorizzata da un\'altra persona', 'codifica_autorizzata'], ['già codificata dal giro', 'codifica_bloccata'], ['giro chiuso', 'giro_chiuso']]) {
       await conPagina(async ({ p, apri, scelta, gruppo, eventi, finoA, testi, stato }) => {
-        await p.selectOption('#gf-filtro', 'tutte');
+        await scegliFiltro(p, '#gf-filtro', 'tutte');
         const k = await apri('102/2026');
         await scelta('c');
         if (caso === 'codifica_bloccata') {
@@ -290,7 +292,7 @@ module.exports = {
       p.on('request', r => { try { const d = JSON.parse(r.postData() || '{}'); if (d.azione === 'decidi') mandata = d; } catch { /* non è una nostra richiesta */ } });
       await apri('101/2026');
       await p.waitForSelector('#gf-autorizza');
-      const avideo = [...await testi('.gf-codifiche-date li'), (await testi('.gf-codifica-data dd')).join(' · ')].filter(Boolean);
+      const avideo = [...await testi('.gf-codifiche-date li'), (await testi('.gf-codifica-data [data-campo-testo]')).join(' · ')].filter(Boolean);
       const sulleRighe = await testi('.gf-codifica-riga');
       const attese = vociDi(righe);
       const dato = attese.length === 1 ? [inParole(righe[0])] : attese;

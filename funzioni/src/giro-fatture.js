@@ -462,9 +462,29 @@ function fattureDi(q) {
   return q.coda.map(f => vistaFattura(f, eventi, per.get(f.Chiave) || []));
 }
 
+const NUMERI_MS = 3000;
 export function creaGiroFatture({
-  identita, archivio, copie = null, notifiche = null, token, ora = () => Date.now(),
+  identita, archivio, copie = null, notifiche = null, token, ora = () => Date.now(), statoFatture = null,
 }) {
+  // Il numero di riga delle fatture nello Stato fatture, per il collegamento alla loro scheda: Map chiave → numero.
+  // `statoFatture(chiavi)` le legge dove le legge già lo Stato fatture. Solo per chi quella scheda la può aprire. Se non
+  // risponde, o ci mette troppo, la schermata arriva lo stesso, senza collegamento.
+  async function numeriDiRiga(c, chiavi, log) {
+    if (!statoFatture || chiavi.length === 0 || !(c.supervisiona || []).includes('validazione-fatture')) return new Map();
+    let timer;
+    try {
+      const righe = await Promise.race([
+        statoFatture(chiavi),
+        new Promise((_, no) => { timer = setTimeout(() => no(new Error(`nessuna risposta in ${NUMERI_MS} ms`)), NUMERI_MS); }),
+      ]);
+      return new Map(righe.filter(r => r.id).map(r => [r.chiave, r.id]));
+    } catch (e) {
+      log.registra('numeri di riga', e);
+      return new Map();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   let sceltePronte = null;
 
   async function chi(d, log) {
@@ -572,8 +592,12 @@ export function creaGiroFatture({
     const chiave = testo(p.chiave, 200);
     if (!CHIAVE.test(chiave)) return risposta(400, { esito: 'payload_incompleto', campo: 'chiave' });
     let q;
+    let numeri;
     try {
-      q = await archivio.quadro({ idGiro: Number(p.idGiro) > 0 ? Number(p.idGiro) : null, conRighe: true, chiave });
+      [q, numeri] = await Promise.all([
+        archivio.quadro({ idGiro: Number(p.idGiro) > 0 ? Number(p.idGiro) : null, conRighe: true, chiave }),
+        numeriDiRiga(c, [chiave], log),
+      ]);
     } catch (e) {
       return guasto(e, log, 'scheda');
     }
@@ -585,6 +609,7 @@ export function creaGiroFatture({
       esito: 'ok',
       giro: vistaGiro(q.giro),
       fattura: vistaFattura(f, eventiDelGiro(q), sintesiDi(q, chiave)),
+      ...(numeri.has(chiave) ? { idStatoFatture: numeri.get(chiave) } : {}),
       righe: righe.map(r => ({
         numeroLinea: r.NumeroLinea,
         descrizione: testo(r.Descrizione, 1000),
@@ -905,7 +930,9 @@ export function creaGiroFatture({
     } catch (e) {
       return guasto(e, log, 'da-pagare');
     }
+    const numeri = await numeriDiRiga(c, r.righe.map(x => x.Chiave), log);
     const righe = r.righe.map(x => ({
+      ...(numeri.has(x.Chiave) ? { idStatoFatture: numeri.get(x.Chiave) } : {}),
       chiave: x.Chiave, societa: x.Societa, fornitore: x.Fornitore, numero: x.Numero, data: x.DataFattura, scadenza: x.Scadenza, totale: x.Totale,
       protocollo: x.Protocollo || '', registrataMatrix: Boolean(x.RegistrataMatrix), autorizzataIl: x.AutorizzataIl, idGiro: x.IdGiro, commesse: x.Commesse || '',
       copia: Boolean(x.CopiaLeggibile),

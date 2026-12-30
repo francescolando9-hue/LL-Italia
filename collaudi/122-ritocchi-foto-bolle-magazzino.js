@@ -14,7 +14,7 @@
 //   4  Bolle, dispositivo registrato con Magazzino: «Bolle arrivate in ufficio» è il primo elemento
 //      della pagina (prima della scheda del cantiere), fuori da «Oggi», alto almeno 56 px, testo 16 px
 //      semibold; senza Magazzino la riga non c’è;
-//   5  Magazzino per fornitore: «In ritardo» (bordo 2 px) solo se la consegna prevista è prima di oggi e
+//   5  Magazzino per fornitore: «Passata» (bordo 2 px; la stessa regola di «Ordini aperti», 30/12) solo se la consegna prevista è prima di oggi e
 //      manca ancora qualcosa (oggi = 18/12: consegna 17/12 con manca 5 sì; consegna 18/12 no; manca 0 no;
 //      senza data no); «40 con fase da confermare» (quantità delle sole righe con fase proposta) in
 //      colore secondario e non d’errore; la pillola «Oltre l’ordinato» sulla riga con 12 arrivati su 10.
@@ -152,7 +152,7 @@ module.exports = {
       await contesto.close();
     }
 
-    registro.titolo('5 Magazzino per fornitore: «In ritardo», «con fase da confermare», la pillola «Oltre l’ordinato»');
+    registro.titolo('5 Magazzino per fornitore: «Passata», «con fase da confermare», la pillola «Oltre l’ordinato»');
     {
       const { contesto, pagina, errori } = await apri(null);
       await pagina.goto(app.indirizzo + '/index.html#/foto');
@@ -160,7 +160,7 @@ module.exports = {
       const r = await pagina.evaluate(async () => {
         const f = await import('./modules/magazzino/fornitori.js');
         const riga = (manca, arrivata = 0, ordinata = 10) => ({ articolo: 'Collante', ordinata, arrivata, manca, unita: 'sacchi' });
-        const ritardo = (prevista, manca) => f.inRitardo({ consegnaPrevista: prevista, righe: [riga(manca)] }, '2026-12-18');
+        const passata = (prevista, manca) => f.passata({ consegnaPrevista: prevista, righe: [riga(manca)] }, '2026-12-18');
         const blocchi = f.raggruppa({
           carichi: [
             { id: 1, fornitore: 'Fornitore Prova', articolo: 'Blocchi 30', unita: 'm²', quantita: 12, arrivato: '2026-12-08', daConfermare: false },
@@ -173,12 +173,13 @@ module.exports = {
         document.head.appendChild(stile);
         await new Promise(ok => { stile.onload = ok; stile.onerror = ok; });
         const nodo = document.createElement('div');
-        nodo.innerHTML = f.disegnaBlocchi(blocchi, { pc: true, commessa: 'MNG', aperti: new Set(), tuttiAperti: true });
+        nodo.innerHTML = f.disegnaBlocchi(blocchi, { commessa: 'MNG', aperti: new Set(), tuttiAperti: true });
         document.body.appendChild(nodo);
-        const confermare = nodo.querySelector('.mg-pf-tabella .mg-da-confermare');
+        const confermare = nodo.querySelector('.mg-pf-riga .mg-da-confermare');
         const pillola = nodo.querySelector('.mg-in-ritardo');
         return {
-          a: ritardo('2026-12-17', 5), b: ritardo('2026-12-18', 5), c: ritardo('2026-12-17', 0), d: ritardo('', 5),
+          a: passata('2026-12-17', 5), b: passata('2026-12-18', 5), c: passata('2026-12-17', 0), d: passata('', 5),
+          senzaRighe: f.passata({ consegnaPrevista: '2026-12-17', righe: [] }, '2026-12-18'),
           confermare: confermare ? confermare.textContent.trim() : null,
           confermareColore: confermare ? getComputedStyle(confermare).color : '',
           bordo: pillola ? getComputedStyle(pillola).borderTopWidth : null, pillola: pillola ? pillola.textContent.trim() : null,
@@ -186,8 +187,8 @@ module.exports = {
         };
       });
       registro.dice('misure', JSON.stringify(r));
-      registro.controlla('«In ritardo» solo dopo la data e se manca qualcosa', r.a === true && r.b === false && r.c === false && r.d === false, JSON.stringify([r.a, r.b, r.c, r.d]));
-      registro.controlla('pillola «In ritardo» col bordo da 2 px', r.pillola === 'In ritardo' && r.bordo === '2px', `${r.pillola} ${r.bordo}`);
+      registro.controlla('«Passata» solo dopo la data e se qualcosa non risulta arrivato, anche senza righe', r.a === true && r.b === false && r.c === false && r.d === false && r.senzaRighe === true, JSON.stringify([r.a, r.b, r.c, r.d, r.senzaRighe]));
+      registro.controlla('pillola «Passata» col bordo da 2 px', r.pillola === 'Passata' && r.bordo === '2px', `${r.pillola} ${r.bordo}`);
       registro.controlla('«40 con fase da confermare»: la quantità delle sole righe proposte', r.confermare === '40 con fase da confermare', String(r.confermare));
       registro.controlla('e non nei colori d’errore (rosso)', r.confermareColore && !/^rgb\((1[7-9]\d|2\d\d), ?\d{1,2}, ?\d{1,2}\)$/.test(r.confermareColore), r.confermareColore);
       registro.controlla('la riga con 12 arrivati su 10 dice la pillola «Oltre l’ordinato»', r.eccesso.length === 1 && r.eccesso[0] === 'Oltre l’ordinato', JSON.stringify(r.eccesso));

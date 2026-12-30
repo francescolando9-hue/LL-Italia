@@ -93,6 +93,13 @@
 //    quelle richieste sono cadute mentre il 113 contava le bolle: «4 file
 //    invece di 2», due senza commessa, verde rilanciato da solo. Ogni collaudo
 //    chiude i suoi dispositivi; `esegui.js` chiude quelli rimasti e lo dice.
+//    Anche il 105 ne faceva le spese (22/12/2026): «non è partito niente» si conta
+//    sulle richieste della propria pagina, non su tutto ciò che arriva al flow finto.
+// 12. **`$eval` legge in due passi.** Prende l'elemento, poi lo legge: se in mezzo
+//    la pagina lo ridisegna, legge quello già tolto, senza spazi in `innerText` e
+//    senza stili. Su ciò che si ridisegna da sé («Oggi», la fascia del visore) si
+//    cerca e si legge in un passo solo, con `evaluate` e `querySelector`. Costava al
+//    153 un rosso ogni sei giri, su controlli diversi (30/12/2026).
 
 const http = require('http');
 const fs = require('fs');

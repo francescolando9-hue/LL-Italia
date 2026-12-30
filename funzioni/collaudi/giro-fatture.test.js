@@ -90,12 +90,13 @@ const uuid = () => crypto.randomUUID();
 const PERSONE = [
   { nome: 'Amministratore di prova', ufficio: '', tipo: 'persona', moduli: ['stato-fatture'], ruoli: ['amministra'] },
   { nome: 'Persona Autorizza', ufficio: '', tipo: 'persona', moduli: ['giro-fatture'], ruoli: [], scriviLivelli: true, livelli: { 'giro-fatture': 'supervisiona' }, caselle: [] },
+  { nome: 'Persona Entrambe', ufficio: '', tipo: 'persona', moduli: ['giro-fatture', 'validazione-fatture'], ruoli: [], scriviLivelli: true, livelli: { 'giro-fatture': 'supervisiona', 'validazione-fatture': 'supervisiona' }, caselle: [] },
   { nome: 'Persona Codifica', ufficio: '', tipo: 'persona', moduli: ['giro-fatture'], ruoli: [] },
   { nome: 'Persona Contabilita', ufficio: '', tipo: 'persona', moduli: ['da-pagare'], ruoli: [] },
   { nome: 'Persona Altra', ufficio: '', tipo: 'persona', moduli: ['bolle'], ruoli: [] },
 ];
 
-async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => orologio }) } = {}) {
+async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => orologio }), statoFatture = null } = {}) {
   const dispositivi = creaTelefoniInMemoria();
   const F = nuovoDispositivo('F');
   await dispositivi.scrivi('in-attesa', F.impronta, { ChiavePubblica: F.spki, Nome: 'PC inventato', Richiesta: '2026-12-01T09:00:00.000Z' });
@@ -108,7 +109,7 @@ async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => o
   const notifiche = { avvisa: async (nome, m) => { avvisi.push({ nome, m }); return { mandate: 1 }; } };
   const copie = creaLettoreCopie({ sito: SITO, chiama: async () => ({ byte: new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF')) }) });
   const registro = [];
-  const giro = creaGiroFatture({ identita, archivio, copie, notifiche, token: TOKEN, ora: () => orologio });
+  const giro = creaGiroFatture({ identita, archivio, copie, notifiche, token: TOKEN, ora: () => orologio, statoFatture });
   const manda = (dev, azione, parametri) => giro.gestisci(richiesta(dev, azione, parametri), { registra: (p, e) => registro.push(`${p}: ${e && e.message}`) });
   // Come fa l'app: con un'autorizzazione e col blocco viaggia la codifica vista a video, letta adesso dal giro. Chi
   // prova una codifica vista prima, o mancante, la passa da sé (`vista`, `fatture`) o usa `manda`.
@@ -131,11 +132,12 @@ async function ambiente({ archivio = creaArchivioGiroFattureFinto({ ora: () => o
   };
   const AM = nuovoDispositivo('AM'); await registra(AM, 'amministratore-di-prova');
   const FR = nuovoDispositivo('FR'); await registra(FR, 'persona-autorizza');
+  const EN = nuovoDispositivo('EN'); await registra(EN, 'persona-entrambe');
   const CO = nuovoDispositivo('CO'); await registra(CO, 'persona-codifica');
   const RB = nuovoDispositivo('RB'); await registra(RB, 'persona-contabilita');
   const AL = nuovoDispositivo('AL'); await registra(AL, 'persona-altra');
   const NR = nuovoDispositivo('NR');
-  return { chiedi, manda, archivio, avvisi, registro, AM, FR, CO, RB, AL, NR };
+  return { chiedi, manda, archivio, avvisi, registro, AM, EN, FR, CO, RB, AL, NR };
 }
 
 const DATI = giroInventato();
@@ -1778,4 +1780,27 @@ test('già autorizzata: nel blocco è saltata col suo motivo, le altre si autori
   assert.deepEqual(r.corpo.fatte, [k[1], k[2]], JSON.stringify(r.corpo));
   assert.deepEqual(r.corpo.saltate, [{ chiave: k[0], motivo: 'gia_autorizzata' }]);
   assert.deepEqual(archivio.stato.decisioni.map(x => x.Chiave), [k[1], k[2]]);
+});
+
+test('il numero di riga nello Stato fatture: solo a chi può aprire quella scheda, e un guasto non ferma la schermata', async () => {
+  const chiesti = [];
+  const statoFatture = async chiavi => { chiesti.push(chiavi); return chiavi.slice(1).map((chiave, i) => ({ chiave, id: String(500 + i) })); };
+  const a = await ambiente({ statoFatture });
+  // EN supervisiona il giro e la validazione; FR supervisiona solo il giro; RB vede solo «Da pagare».
+  const righe = (await a.chiedi(a.EN, 'da-pagare')).corpo.righe;
+  assert.ok(righe.length > 2);
+  assert.equal('idStatoFatture' in righe[0], false, 'una fattura che lì non c\'è resta senza numero');
+  assert.deepEqual(righe.slice(1, 3).map(r => r.idStatoFatture), ['500', '501']);
+  const chiave = DATI.coda[0].Chiave;
+  const solo = await ambiente({ statoFatture: async ([k]) => [{ chiave: k, id: '77' }] });
+  assert.equal((await solo.chiedi(solo.EN, 'scheda', { chiave })).corpo.idStatoFatture, '77');
+  assert.equal('idStatoFatture' in (await solo.chiedi(solo.FR, 'scheda', { chiave })).corpo, false);
+  const quante = chiesti.length;
+  for (const chi of [a.FR, a.RB]) assert.ok((await a.chiedi(chi, 'da-pagare')).corpo.righe.every(r => !('idStatoFatture' in r)));
+  assert.equal(chiesti.length, quante, 'per loro la lista non si legge');
+  const rotto = await ambiente({ statoFatture: async () => { throw new Error('lista ferma'); } });
+  const r = await rotto.chiedi(rotto.EN, 'da-pagare');
+  assert.equal(r.stato, 200);
+  assert.ok(r.corpo.righe.every(x => !('idStatoFatture' in x)));
+  assert.ok(rotto.registro.some(x => /numeri di riga: lista ferma/.test(x)));
 });

@@ -71,7 +71,7 @@ async function main() {
         await p.click('[data-bolla]');
         await p.waitForTimeout(800);
         await scatta('02-magazzino-bolla-toccata', '[data-bolla]');
-        await vai('#/magazzino/CED/ordini', '.mg-riga-ordine');
+        await vai('#/magazzino/CED/ordini', mobile ? '.mg-riga-ordine' : '.mg-ordini-pc tbody tr');
         if (mobile) { await p.click('.mg-riga-ordine'); await p.waitForTimeout(600); }
         await scatta('03-magazzino-ordine');
         // P1: i nomi in «Cosa cambia coi livelli nuovi».

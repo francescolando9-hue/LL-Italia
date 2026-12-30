@@ -162,7 +162,7 @@ async function main() {
         await salva(t, `01-${dove}-magazzino-cantieri`, tema, w, h);
         await vai(t, '#/magazzino/CED/bolle', mobile ? '.mg-righe .mg-riga' : '.mg-tabella tbody tr');
         await salva(t, `02-${dove}-magazzino-bolle`, tema, w, h);
-        await vai(t, '#/magazzino/CED/ordini', '.mg-riga-ordine');
+        await vai(t, '#/magazzino/CED/ordini', mobile ? '.mg-riga-ordine' : '.mg-ordini-pc tbody tr');
         if (mobile) await t.pagina.click('.mg-riga-ordine');
         await salva(t, `03-${dove}-magazzino-ordini`, tema, w, h);
         orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
@@ -173,7 +173,7 @@ async function main() {
         await salva(t, `05-${dove}-magazzino-arrivato-prima`, tema, w, h);
         orologio = Date.UTC(2026, 11, 10, 9, 0, 0);
         await t.pagina.evaluate(() => { location.hash = '#/magazzino/CED/ordini'; });
-        await t.pagina.waitForSelector('.mg-riga-ordine', { timeout: 20000 });
+        await t.pagina.waitForSelector(mobile ? '.mg-riga-ordine' : '.mg-ordini-pc tbody tr', { timeout: 20000 });
         finte.stato.troppe = 2;
         await t.pagina.evaluate(() => { location.hash = '#/magazzino/CED/bolle'; });
         await t.pagina.waitForSelector('.mg-avviso', { timeout: 20000 });

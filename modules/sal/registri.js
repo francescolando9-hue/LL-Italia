@@ -99,6 +99,9 @@ const ordineCantiere = (a, b) => {
 };
 export const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent(chiave)}`;
 export const hrefSospesa = id => `${ROTTA}/sospesa?id=${encodeURIComponent(id)}`;
+// La commessa porta allo Storico dei conteggi o agli Emessi del cantiere, col filtro per codice. `testo` è già scritto.
+export const commessaCollegata = (codice, parte, testo = codice) => (codice
+  ? `<a class="sal-nesso" href="${ROTTA}/${parte}?cantiere=${encodeURIComponent(codice)}">${e(testo)}<span class="sal-nesso-segno"></span></a>` : '');
 export const hrefEmesso = id => `${ROTTA}/emesso?id=${encodeURIComponent(id)}`;
 export const hrefSospeseDi = chiave => `${ROTTA}/sospese?conteggio=${encodeURIComponent(chiave)}&chiuse=1`;
 export const etichettaSal = x => [ok(x.numero) ? `SAL n. ${x.numero}` : 'SAL', x.serie].filter(Boolean).join(' · ');
@@ -406,7 +409,7 @@ export function vistaSospesa(el, ancora, parametri) {
     corpo.innerHTML = `
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(r))}</h2>
-        <div class="sal-meta"><span>${e(cantiere(r.commessa))}</span>${nome ? `<span title="${e(r.conteggio)}" id="sal-nome-conteggio">${e(nome.charAt(0).toUpperCase() + nome.slice(1))}</span>` : ''}
+        <div class="sal-meta"><span>${commessaCollegata(r.commessa, 'storico', cantiere(r.commessa)) || e(cantiere(r.commessa))}</span>${nome ? `<span title="${e(r.conteggio)}" id="sal-nome-conteggio">${e(nome.charAt(0).toUpperCase() + nome.slice(1))}</span>` : ''}
           ${r.ultimoGiro ? `<span>aggiornata il ${e(dataIt(r.ultimoGiro))}</span>` : ''}</div>
         <div class="sal-pillole" style="margin-top:10px"><span class="sal-pillola ${r.aperta ? 'sal-c-giallo' : 'sal-c-neutro'}" data-stato-sospesa>${r.aperta ? 'Aperta' : 'Chiusa'}</span></div>
         <div class="sal-numeri"><div class="sal-numero"><span class="sal-sec">Importo</span><b id="sal-importo-sospesa">${e(euro(r.importo))}</b></div></div>
@@ -550,7 +553,8 @@ export function vistaEmesso(el, ancora, parametri) {
       corpo.innerHTML = `<div class="avviso avviso-attenzione sal-avviso" role="status" data-caso="non_trovato"><span>${e(TESTI.nonTrovato)}</span></div>`;
       return;
     }
-    const meta = [cantiere(x.commessa), etichettaSal(x), x.genere, x.data ? `del ${dataIt(x.data)}` : '', periodo(x) ? `periodo ${periodo(x)}` : ''].filter(Boolean).join(' · ');
+    const resto = [etichettaSal(x), x.genere, x.data ? `del ${dataIt(x.data)}` : '', periodo(x) ? `periodo ${periodo(x)}` : ''].filter(Boolean).join(' · ');
+    const meta = [commessaCollegata(x.commessa, 'emessi', cantiere(x.commessa)) || e(cantiere(x.commessa)), e(resto)].filter(Boolean).join(' · ');
     // Dalla 0.65.1 (seconda parte): «Apri il PDF» (il PDF mandato) e, da PC,
     // «Copia il percorso» accanto, secondario, col percorso intero scritto;
     // da PC il PDF si apre nella colonna di destra.
@@ -558,7 +562,7 @@ export function vistaEmesso(el, ancora, parametri) {
     corpo.innerHTML = `<div class="sal-pagina-griglia${pc ? '' : ' sal-pagina-una'}"><div class="sal-pagina-sinistra">
       <section class="sal-scheda sal-pad" aria-labelledby="sal-titolo">
         <h2 class="sal-titolo" id="sal-titolo">${e(fornitore(x))}</h2>
-        <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${numeroUnito(e(meta))}</p>
+        <p class="sal-sec sal-meta-riga" id="sal-meta-emesso">${numeroUnito(meta)}</p>
         <div class="sal-numeri">
           <div class="sal-numero"><span class="sal-sec">Importo del SAL</span><b id="sal-importo-emesso">${e(euro(x.importo))}</b></div>
           <div class="sal-numero"><span class="sal-sec">Credito</span><b>${e(euro(x.credito))}</b></div>

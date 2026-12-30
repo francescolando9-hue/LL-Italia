@@ -29,7 +29,7 @@ import {
   vistaDaValidare, vistaScheda, schede, apriScheda,
 } from './validazione.js';
 import {
-  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu,
+  chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, comandoScheda, clicSemplice,
 } from './servizio.js';
 
 const ROTTA = '#/stato-fatture';
@@ -253,11 +253,11 @@ async function vista(el, sotto = '', parametri = null) {
     return;
   }
   if (sotto === 'scheda' && valida) {
-    vistaScheda(el, aiuti(), opzioni);
+    await vistaScheda(el, aiuti(), { ...opzioni, id: (parametri && parametri.get && parametri.get('id')) || '' });
     return;
   }
   if (s.abilitato) {
-    vistaRicerca(el, s.risposta, { filtri: (tornoDallaScheda ? ultimaRicerca : null) || filtriDallIndirizzo(parametri) });
+    vistaRicerca(el, s.risposta, { filtri: filtriDallIndirizzo(parametri) || (tornoDallaScheda ? ultimaRicerca : null) });
     tornoDallaScheda = false;
     return;
   }
@@ -369,7 +369,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       <div class="sf-riga-sotto">n. ${scappaHtml(r.numero)}${r.data ? ` del ${dataIt(r.data)}` : ''} · ${scappaHtml(r.commesse || r.commessa || 'senza cantiere')}</div>
       <div class="sf-riga-sotto"><span class="sf-stato ${classeStato(r.stato)}">${segnoStato(r.stato)}${scappaHtml(r.stato)}</span>${r.pagataIl ? ` ${/^pagata$/i.test(String(r.stato || '').trim()) ? 'il' : 'pagata il'} ${dataIt(r.pagataIl)}` : ''}</div>
       ${copiaApribile(r.fattura) ? `<a class="btn btn-secondario btn-piccolo sf-apri" href="${scappaHtml(copiaApribile(r.fattura))}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>` : ''}
-      ${amministra && r.chiave ? `<button type="button" class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</button>` : ''}
+      ${amministra && r.chiave ? `<${comandoScheda(r.id).apre} class="btn btn-secondario btn-piccolo sf-apri sf-apri-scheda" data-chiave="${scappaHtml(r.chiave)}">Apri la scheda</${comandoScheda(r.id).chiude}>` : ''}
     </article>`).join('');
 
   const fasciaRicerca = () => {
@@ -429,7 +429,11 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       el.querySelector('#sf-elenco').insertAdjacentHTML('beforeend', disegnaRighe(r.righe));
       for (const b of el.querySelectorAll('.sf-apri-scheda:not([data-collegato])')) {
         b.dataset.collegato = '1';
-        b.addEventListener('click', () => apriDallaRicerca(b.dataset.chiave));
+        b.addEventListener('click', ev => {
+          if (!clicSemplice(ev)) return;
+          ev.preventDefault();
+          apriDallaRicerca(b.dataset.chiave);
+        });
       }
       // La riga intera apre la scheda (0.63.1, usabilità F2); i comandi dentro
       // la riga («Apri la fattura») fanno la loro cosa.
@@ -554,7 +558,7 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: tocca.map(r => ({
-        chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        href: hrefScheda(r.id), chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
         sotto: sottoFattura(r, r.giratoDa ? `girata da ${r.giratoDa}` : ''),
       })),
     });
@@ -565,15 +569,20 @@ async function inCima(el, { pc = false, zona = 'tocca' } = {}) {
       altri: 'fatture',
       tutte: `${ROTTA}/da-validare`,
       righe: girate.map(r => ({
-        chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
+        href: hrefScheda(r.id), chiave: r.chiave, titolo: r.fornitore, giorni: giorniDa(r.giratoIl),
         sotto: sottoFattura(r, `girata a ${r.persona}`),
       })),
     });
   } else {
     el.innerHTML = '';
   }
-  for (const b of el.querySelectorAll('button.rie-riga[data-chiave]')) {
-    b.addEventListener('click', () => apriScheda(b.dataset.chiave, naviga, { ricerca: false }));
+  for (const b of el.querySelectorAll('.rie-riga')) {
+    b.addEventListener('click', ev => {
+      const r = [...tocca, ...girate].find(x => (b.dataset.chiave ? x.chiave === b.dataset.chiave : hrefScheda(x.id) === b.getAttribute('href')));
+      if (!r || !clicSemplice(ev)) return;
+      ev.preventDefault();
+      apriScheda(r.chiave, naviga, { ricerca: false });
+    });
   }
   return true;
 }

@@ -23,6 +23,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
+const { STATO_RIGA } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 46; // +46 app, +47 funzioni
 const RADICE = path.resolve(__dirname, '..');
@@ -50,7 +51,8 @@ module.exports = {
           p, t, stato, chiaveDi,
           eventi: k => stato.decisioni.filter(x => !k || x.Chiave === k),
           testo: sel => p.$eval(sel, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''),
-          rigaDi: numero => p.$eval(`.gf-riga[data-chiave="${chiaveDi(numero)}"]`, x => x.textContent.replace(/\s+/g, ' ').trim()).catch(() => ''),
+          // Lo stato in testa: dal 30/12/2026 sulla riga tace quando lo dice il suo gruppo.
+          rigaDi: numero => p.evaluate(String.raw`(r => (r ? ${STATO_RIGA}(r) + ' ' + r.textContent.replace(/\s+/g, ' ').trim() : ''))(document.querySelector('.gf-riga[data-chiave="${chiaveDi(numero)}"]'))`).catch(() => ''),
           apri: async numero => {
             const k = chiaveDi(numero);
             await aiuto.riapriElenco(p);
@@ -211,23 +213,24 @@ module.exports = {
       registro.controlla('N tenuto premuto: si apre il motivo, vuoto', await p.$eval('#gf-testo', x => x.value).catch(() => 'assente') === '', await p.$eval('#gf-testo', x => x.value).catch(() => 'assente'));
       await p.keyboard.press('Escape');
       await apri('102/2026');
-      const aperta = () => p.$eval('.gf-riga.gf-scelta .gf-riga-numero', x => x.textContent.trim().slice(0, 8)).catch(() => '');
+      const aperta = () => p.$eval('.gf-riga.gf-scelta', x => x.dataset.numeroFattura).catch(() => '');
       await tieni('ArrowDown', 4);
       registro.controlla('la freccia tenuta premuta scorre: dalla 102 alla quarta dopo', await aperta() === '110/2026', await aperta());
     });
 
     for (const { width, height } of [{ width: 1366, height: 768 }, { width: 1536, height: 864 }]) {
-      registro.titolo(`6 A ${width}: la codifica già data sopra i dubbi`);
+      registro.titolo(`6 A ${width}: che cosa non torna e la codifica già data, sopra la barra`);
       await conPagina(async ({ p, apri }) => {
-        for (const [numero, dubbi] of [['151/2026', 4], ['117/2026', 1]]) {
+        // Dal 30/12/2026 «In rosso la riga…» tace quando la riga si vede: alla 151 restano tre dubbi, alla 117 nessuno.
+        for (const [numero, dubbi] of [['151/2026', 3], ['117/2026', 0]]) {
           await apri(numero);
           const v = await p.evaluate(() => {
             const q = s => { const x = document.querySelector(s); return x ? x.getBoundingClientRect() : null; };
             const c = q('.gf-codifiche-date') || q('.gf-codifica-data');
             const d = q('#gf-dubbi');
-            return { quanti: document.querySelectorAll('#gf-dubbi li').length, codifica: c && [Math.round(c.top), Math.round(c.bottom)], dubbi: d && Math.round(d.top), barra: Math.round(q('.gf-scelte').top), testo: (document.querySelector('.gf-codifiche-date, .gf-codifica-data') || {}).innerText };
+            return { quanti: [...document.querySelectorAll('#gf-dubbi li')].filter(x => x.checkVisibility()).length, codifica: c && [Math.round(c.top), Math.round(c.bottom)], dubbi: d && Math.round(d.top), barra: Math.round(q('.gf-scelte').top), testo: (document.querySelector('.gf-codifiche-date, .gf-codifica-data') || {}).innerText };
           });
-          registro.controlla(`${numero}, ${dubbi} dubbi: la codifica sta tutta sopra la barra, prima dei dubbi`, v.quanti === dubbi && v.codifica !== null && v.codifica[1] <= v.barra && v.codifica[1] <= v.dubbi && v.codifica[1] > v.codifica[0], JSON.stringify(v));
+          registro.controlla(`${numero}, ${dubbi} dubbi: prima i dubbi (30/12/2026), poi la codifica, tutta sopra la barra`, v.quanti === dubbi && v.codifica !== null && v.codifica[1] <= v.barra && (dubbi === 0 || v.dubbi < v.codifica[0]) && v.codifica[1] > v.codifica[0], JSON.stringify(v));
         }
       }, { width, height });
     }

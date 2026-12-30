@@ -105,7 +105,7 @@ async function main() {
         await scatta('05-fatture-risultati');
         const apri = await p.$('main a:has-text("Apri la scheda"), main button:has-text("Apri la scheda"), main .sf-pc-riga, main tbody tr');
         if (apri) { await apri.click(); await p.waitForTimeout(1500); await scatta('06-fattura-scheda'); }
-        await vai('#/magazzino/CED/fornitori', '.mg-pf-blocco');
+        await vai('#/magazzino/CED/fornitori', mobile ? '.mg-pf-blocco' : '.mg-pf-pc');
         await scatta('07-magazzino-cantiere');
         await vai('#/magazzino/CED/bolle', 'main');
         await p.waitForTimeout(1200);

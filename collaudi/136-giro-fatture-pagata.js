@@ -17,7 +17,7 @@
 const aiuto = require('./aiuto');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro, STATO_RIGA } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 64; // +64 app, +65 funzioni
 
@@ -49,9 +49,9 @@ module.exports = {
       registro.titolo(nome);
       await conPagina(async ctx => {
         const { p, archivio, finoA } = ctx;
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-        const righe = () => p.$$eval('.gf-riga', x => x.map(y => ({ chiave: y.dataset.chiave, stato: (y.querySelector('.gf-stato') || {}).innerText || '', testo: y.innerText.replace(/\s+/g, ' ').trim() })));
+        const righe = () => p.evaluate(String.raw`[...document.querySelectorAll('.gf-riga')].map(y => ({ chiave: y.dataset.chiave, stato: ${STATO_RIGA}(y), testo: y.innerText.replace(/\s+/g, ' ').trim() }))`);
         const prima = await righe();
         const scelte = rendiPagata(prima, archivio.stato.coda);
         registro.dice('fatture rese pagate', JSON.stringify(scelte.map(s => [s.stato, s.chiave.slice(-12), s.forma])));
@@ -63,7 +63,7 @@ module.exports = {
         }
         await p.reload();
         await p.waitForSelector('.gf-fattura', { timeout: 20000 });
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await p.waitForTimeout(400);
         await controlli({ ...ctx, righe, scelte, prima });
@@ -184,9 +184,9 @@ module.exports = {
         await p.screenshot({ path: path2.join(SCHERMATE, `AppPagataGiroFatture0790${nome}${tema === 'chiaro' ? 'Chiaro' : 'Scuro'}${TIMBRO}Claude.png`) });
       };
       const preparaDati = async ({ p, archivio, premi }) => {
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-        const righe = await p.$$eval('.gf-riga', x => x.map(y => ({ chiave: y.dataset.chiave, stato: (y.querySelector('.gf-stato') || {}).innerText.replace(/[⟳\s]+/g, ' ').trim() })));
+        const righe = await p.evaluate(`[...document.querySelectorAll('.gf-riga')].map(y => ({ chiave: y.dataset.chiave, stato: ${STATO_RIGA}(y) }))`);
         const di = (parola, n = 0) => righe.filter(r => r.stato === parola)[n].chiave;
         const aut = di('Autorizzata dal giro'), persona = di('Da autorizzare', 0), gia = di('Da autorizzare', 1), duplice = di('Da codificare', 0), altra = di('Da codificare', 1);
         const rendi = k => Object.assign(archivio.stato.coda.find(c => c.Chiave === k), { StatoFattura: 'Pagata', StatoPagamento: 'pagata' });
@@ -201,7 +201,7 @@ module.exports = {
       };
       const ricarica = async p => {
         await p.reload(); await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await p.waitForTimeout(400);
       };
@@ -246,7 +246,7 @@ module.exports = {
       registro.controlla('ci sono i tre casi (dal giro, da una persona, non ancora decisa)', scelte.length === 3, String(scelte.length));
       for (const [i, s] of scelte.entries()) {
         await apri(p, s.chiave, premi);
-        const frase = await p.$eval('#gf-sola-lettura', x => x.innerText.trim()).catch(() => null);
+        const frase = await p.$eval('.gf-ufficio #gf-sola-lettura', x => x.textContent.trim()).catch(() => null); // dal 30/12/2026 in «Per l'ufficio»
         registro.controlla(`caso ${i + 1}: «${attese[i]}»`, frase === attese[i], String(frase));
       }
     });
@@ -264,7 +264,7 @@ module.exports = {
       const attese = ['Codifica già data.', 'Codifica già data: qui scegli solo se autorizzarla.'];
       for (const [i, s] of scelte.entries()) {
         await apri(p, s.chiave, premi);
-        const frase = await p.$eval('#gf-sola-lettura', x => x.innerText.trim()).catch(() => null);
+        const frase = await p.$eval('.gf-ufficio #gf-sola-lettura', x => x.textContent.trim()).catch(() => null); // dal 30/12/2026 in «Per l'ufficio»
         registro.controlla(`J caso ${i + 1}: «${attese[i]}»`, frase === attese[i], String(frase));
       }
       await apri(p, scelte[0].chiave, premi);

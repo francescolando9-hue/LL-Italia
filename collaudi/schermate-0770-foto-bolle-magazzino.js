@@ -133,8 +133,10 @@ async function principale() {
         await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
         await t.pagina.goto(`${statico.indirizzo}/index.html#/magazzino/MNG/fornitori`);
         await t.pagina.reload();
-        await t.pagina.waitForSelector('.mg-pf-blocco', { timeout: 20000 });
-        await t.pagina.evaluate(() => { document.querySelectorAll('.mg-pf-blocco').forEach((b, i) => { b.open = i < 2; }); });
+        await t.pagina.waitForSelector(larghezza === 390 ? '.mg-pf-blocco' : '.mg-pf-pc', { timeout: 20000 });
+        // Da PC si apre una riga sola: la prima.
+        if (larghezza === 390) await t.pagina.evaluate(() => { document.querySelectorAll('.mg-pf-blocco').forEach((b, i) => { b.open = i < 2; }); });
+        else await t.pagina.click('tr.mg-tr-fornitore > td:nth-child(2)');
         await t.pagina.waitForTimeout(300);
         await scatta(t.pagina, 'magazzino-fornitori', larghezza, tema);
         await t.contesto.close();

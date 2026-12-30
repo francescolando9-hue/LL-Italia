@@ -56,13 +56,14 @@
 //      toglie; cambiando fattura sparisce (n. 56);
 //   9  «Codificata» in app-bordo-azione; la barra di Anna (codifica) conta Da codificare (50),
 //      quella di Mario (autorizza) 51;
-//   10 «Da pagare»: colonna «In contabilità» al posto di «Matrix», «registrata»/«non ancora»;
+//   10 «Da pagare»: da PC (dal 30/12/2026) solo l'eccezione «non ancora in contabilità», mai «Matrix»;
 //   11 Stato fatture (secondo giro, 20/12): il menù Stato NON cambia (il Designer ritira la divisione di «Scaduta»);
 //      «Scaduta, da decidere», se arriva, ha il rosso e il segno di «Scaduta».
 const fs = require('fs');
 const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
+const { scegliFiltro } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 62;
 const RADICE = path.resolve(__dirname, '..');
@@ -92,7 +93,8 @@ module.exports = {
         await t.pagina.goto(`${base}/index.html${hash}`);
         if (sel) await t.pagina.waitForSelector(sel, { timeout: 20000 }).catch(() => {});
       };
-      const numero = (p, id) => p.$eval(`[data-numero="${id}"] strong`, e => Number(e.textContent)).catch(() => null);
+      // Dal 30/12/2026 uno zero non si scrive: una voce che manca, coi numeri a video, vale zero.
+      const numero = (p, id) => p.evaluate(k => { if (!document.querySelector('.gf-numeri')) return null; const x = document.querySelector(`[data-numero="${k}"] strong`); return x ? Number(x.textContent) : 0; }, id).catch(() => null);
       const stato = banco.archivioGiro.stato;
       const righeDi = chiave => stato.righe.filter(r => r.Chiave === chiave);
       const apriFattura = async (p, chiave) => {
@@ -103,7 +105,7 @@ module.exports = {
       };
 
       // ---------------------------------------------------------------- 1 numeri
-      registro.titolo('1 I numeri sono un\'equazione');
+      registro.titolo('1 I numeri: quante da fare e di che cosa sono fatte');
       const M = await dispositivo('Mario Rossi');
       await vai(M, '#/giro-fatture', '.gf-fattura');
       // Dal 28/12/2026 l'elenco parte a striscia: si riapre per guardarlo.
@@ -114,36 +116,37 @@ module.exports = {
         n.fatture === 60 && n['da-codificare'] === 38 && n['da-autorizzare'] === 17 && n.autorizzate === 5 && n['non-autorizzate'] === 0 && n.rinviate === 0, JSON.stringify(n));
       registro.controlla('la somma torna', n.fatture === n['da-codificare'] + n['da-autorizzare'] + n.autorizzate + n['non-autorizzate'] + n.rinviate);
       const riga = await testo(M.pagina, '.gf-numeri');
-      registro.controlla('la fila dice «=» e «+» e dopo il filo «di cui in registrazione 0»', /Fatture\s*60\s*=\s*Da codificare\s*38\s*\+\s*Da autorizzare\s*17\s*\+\s*Autorizzate\s*5/.test(riga.replace(/\n/g, ' ')) && /di cui in registrazione\s*0/.test(riga.replace(/\n/g, ' ')), riga.replace(/\n/g, ' '));
-      registro.controlla('manca la vecchia voce «Da fare» fra i numeri', !/\bDa fare\b/.test(riga));
-      registro.controlla('etichetta 15 e numero 17 semibold', await stile(M.pagina, '[data-numero="fatture"] .gf-et', 'fontSize') === '15px'
-        && await stile(M.pagina, '[data-numero="fatture"] strong', 'fontSize') === '17px' && Number(await stile(M.pagina, '[data-numero="fatture"] strong', 'fontWeight')) >= 600);
-      registro.controlla('un filo verticale di 1 px prima di «di cui in registrazione»', await stile(M.pagina, '.gf-filo', 'width') === '1px');
+      registro.controlla('la fila: «55 da fare», poi «38 da codificare · 17 da autorizzare · 5 autorizzate»; gli zeri tacciono', riga.replace(/\s+/g, ' ').trim() === '55 da fare 38 da codificare · 17 da autorizzare · 5 autorizzate', riga.replace(/\s+/g, ' '));
+      registro.controlla('niente segni «=» e «+»', !/[=+]/.test(riga));
+      registro.controlla('«55 da fare» 17 col numero semibold, il resto 15', await stile(M.pagina, '[data-numero="da-fare"]', 'fontSize') === '17px' && Number(await stile(M.pagina, '[data-numero="da-fare"] strong', 'fontWeight')) >= 600
+        && await stile(M.pagina, '[data-numero="da-codificare"]', 'fontSize') === '15px');
+      registro.controlla('quante sono in tutto si legge in fondo all\'elenco: «60 fatture nel giro»', /60 fatture nel giro/.test(await testo(M.pagina, '.gf-piede-elenco')), await testo(M.pagina, '.gf-piede-elenco'));
 
       // ---------------------------------------------------------------- 2 gruppi
       registro.titolo('2 L\'elenco è per gruppo');
       const teste = await M.pagina.$$eval('.gf-gruppo-testa h3', x => x.map(y => y.textContent.trim().replace(/ · \d+$/, ''))).catch(() => []);
-      registro.controlla('sette gruppi nell\'ordine deciso: prima da codificare, poi da autorizzare', JSON.stringify(teste) === JSON.stringify(['Codifica proposta', 'Senza proposta', 'Fornitore da classificare', 'Da guardare a mano', 'Pronte da autorizzare', 'Già codificate', 'Codifica non ancora arrivata']), teste.join(' | '));
+      registro.controlla('sette gruppi nell\'ordine deciso: prima da codificare, poi da autorizzare', JSON.stringify(teste) === JSON.stringify(['Codifica proposta', 'Senza proposta', 'Fornitore da classificare', 'Da guardare a mano', 'Pronte', 'Già codificate', 'Codifica non ancora arrivata']), teste.join(' | '));
       const tuttoElenco = await testo(M.pagina, '[data-colonna="elenco"]');
       registro.controlla('nessuna delle vecchie parole: Preautorizzate, Proposte univoche, Senza famiglia, Blocco, «da guardare»',
         !/Preautorizzate|Proposte univoche|Senza famiglia|Blocco|da guardare/.test(tuttoElenco), (/Preautorizzate|Proposte univoche|Senza famiglia|Blocco|da guardare/.exec(tuttoElenco) || [''])[0]);
       const altezze = await M.pagina.$$eval('.gf-gruppo-testa', x => x.map(y => Math.round(y.getBoundingClientRect().height))).catch(() => []);
-      // Nella colonna da 296 px il nome lungo o il pulsante del blocco vanno a capo: l'altezza minima è 56.
-      registro.controlla('testate alte almeno 56 (56 dove il nome e il pulsante stanno su una riga)', altezze.length === 7 && altezze.every(h => h >= 56), altezze.join(' '));
-      const conta = await M.pagina.$$eval('.gf-gruppo-elenco', x => x.map(g => ({ n: Number(/· (\d+)$/.exec(g.querySelector('h3').textContent.trim())[1]), righe: g.querySelectorAll('.gf-riga').length, numeri: [...g.querySelectorAll('.gf-riga')].map(r => parseInt(r.querySelector('.gf-riga-numero').textContent, 10)) })));
+      // Dal 30/12/2026 il titolo e il pulsante del blocco stanno su una riga: 44.
+      registro.controlla('testate su una riga: 44, anche col pulsante del blocco', altezze.length === 7 && altezze.every(h => h >= 43 && h <= 46), altezze.join(' '));
+      const conta = await M.pagina.$$eval('.gf-gruppo-elenco', x => x.map(g => ({ n: Number(/· (\d+)$/.exec(g.querySelector('h3').textContent.trim())[1]), righe: g.querySelectorAll('.gf-riga').length, numeri: [...g.querySelectorAll('.gf-riga')].map(r => parseInt(r.dataset.numeroFattura, 10)) })));
       registro.controlla('il numero dopo il «·» è quello delle righe, e in totale 55 (25+4+8+1 e 14+2+1)', conta.every(g => g.n === g.righe) && conta.map(g => g.n).join('+') === '25+4+8+1+14+2+1', conta.map(g => g.n).join('+'));
       registro.controlla('dentro ogni gruppo i numeri crescono', conta.every(g => g.numeri.every((v, i) => i === 0 || v > g.numeri[i - 1])), conta.map(g => g.numeri.slice(0, 3).join(',')).join(' | '));
-      const tutte = await M.pagina.$$eval('.gf-blocco-gruppo', x => x.map(y => `${y.closest('.gf-gruppo-elenco').dataset.gruppo}:${y.textContent.trim()}`)).catch(() => []);
-      registro.controlla('«Conferma le codifiche · 25» nella codifica proposta; «Autorizza · N» solo dove la codifica c\'è già',
-        JSON.stringify(tutte) === JSON.stringify(['proposta:Conferma le codifiche · 25', 'pronte:Autorizza · 14', 'gia:Autorizza · 2']), tutte.join(' | '));
+      const tutte = await M.pagina.$$eval('.gf-blocco-gruppo', x => x.map(y => `${y.closest('.gf-gruppo-elenco').dataset.gruppo}:${y.textContent.trim()}|${y.getAttribute('aria-label')}`)).catch(() => []);
+      registro.controlla('«Conferma» (per la voce «Conferma le codifiche · 25») nella codifica proposta; «Autorizza · N» solo dove la codifica c\'è già',
+        JSON.stringify(tutte) === JSON.stringify(['proposta:Conferma|Conferma le codifiche · 25', 'pronte:Autorizza|Autorizza · 14', 'gia:Autorizza|Autorizza · 2']), tutte.join(' | '));
       registro.controlla('nessun «Conferma in blocco» in testa alla pagina', await M.pagina.$('#gf-blocco') === null && !/Conferma in blocco/.test(await testo(M.pagina, '.gf-sopra')));
 
       // ---------------------------------------------------------------- 3 riga
       registro.titolo('3 La riga dell\'elenco');
-      const prima = await M.pagina.$eval('.gf-riga', x => ({ righe: [...x.children].map(c => c.innerText.trim()), testo: x.innerText })).catch(() => ({ righe: [], testo: '' }));
-      // Dal 28/12/2026 la riga porta anche la scadenza (Francesco: si sceglie per scadenza); la data della fattura resta nella scheda.
-      registro.controlla('quattro linee: fornitore e importo; numero, società e stato; la scadenza; la codifica in breve', prima.righe.length === 4 && /€/.test(prima.righe[0]) && /\d+\/2026/.test(prima.righe[1]) && /Da codificare/.test(prima.righe[1]) && /^((Scade|Scaduta) il \d{2}\/\d{2}\/\d{4}|Senza scadenza)$/.test(prima.righe[2]) && /DUN1 · Murature/.test(prima.righe[3]), prima.testo.replace(/\n/g, ' · '));
-      registro.controlla('nessun\'altra data oltre alla scadenza (la data della fattura sta nella scheda)', !/\d{2}\/\d{2}\/\d{4}/.test(prima.testo.replace(/(Scade|Scaduta) il \d{2}\/\d{2}\/\d{4}/, '')), prima.testo.replace(/\n/g, ' · '));
+      const prima = await M.pagina.$eval('.gf-riga', x => ({ righe: [...x.children].map(c => c.innerText.replace(/\s+/g, ' ').trim()), testo: x.innerText, titolo: x.title, nome: x.getAttribute('aria-label') })).catch(() => ({ righe: [], testo: '', titolo: '', nome: '' }));
+      // Dal 30/12/2026 due righe (regola di pagina): numero, società, attività e lavorazione stanno nel suggerimento.
+      registro.controlla('due righe: fornitore e importo; commessa e fase, a destra la scadenza', prima.righe.length === 2 && /€/.test(prima.righe[0]) && /^DUN1 · Murature( (\d{2}\/\d{2}(\/\d{4})?|scaduta da \d+ giorn[oi]))?$/.test(prima.righe[1]), prima.testo.replace(/\n/g, ' · '));
+      registro.controlla('«Da codificare» tace: lo dice il gruppo', !/Da codificare/.test(prima.testo), prima.testo.replace(/\n/g, ' · '));
+      registro.controlla('numero, società e codifica intera nel suggerimento e nel nome per la voce', [prima.titolo, prima.nome].every(t => /\d+\/2026/.test(t) && /DUN1 · Murature · /.test(t)) && /Da codificare/.test(prima.nome), `${prima.titolo.replace(/\n/g, ' | ')} — ${prima.nome}`);
 
       // ---------------------------------------------------------------- 4 scheda
       registro.titolo('4 La scheda a 1536');
@@ -154,10 +157,11 @@ module.exports = {
       registro.controlla('elenco 296, scheda 560, copia almeno 360', col.elenco && Math.round(col.elenco.w) === 296 && Math.round(col.scheda.w) === 560 && col.pdf.w >= 360, `${Math.round(col.elenco.w)} ${Math.round(col.scheda.w)} ${Math.round(col.pdf.w)}`);
       const testaH = await casella(M.pagina, '.gf-testa-fattura');
       registro.controlla('testa della scheda compatta: al massimo 120 px', testaH && testaH.h <= 120, String(testaH && Math.round(testaH.h)));
-      const parti = await M.pagina.$$eval('.gf-testa-fattura .gf-parte', x => x.map(y => ({ t: y.textContent, ws: getComputedStyle(y).whiteSpace })));
-      registro.controlla('parti che non si spezzano, il «·» con la sua parte (mai in fondo a una riga)', parti.length >= 3 && parti.every(p => p.ws === 'nowrap') && parti.slice(1).every(p => p.t.startsWith('· ')) && !parti[0].t.startsWith('·'), parti.map(p => p.t).join(' '));
-      const intest = await testo(M.pagina, '.gf-testa-fattura');
-      registro.controlla('«arrivata il GG/MM alle hh:mm», «scade il», «imponibile»', /arrivata il \d{2}\/\d{2} alle \d{2}:\d{2}/.test(intest) && /scade il \d{2}\/\d{2}\/\d{4}/.test(intest) && /imponibile [\d.,]+\s?€/.test(intest), intest.replace(/\n/g, ' · '));
+      const intest = (await testo(M.pagina, '.gf-testa-fattura')).replace(/\s+/g, ' ').trim();
+      registro.controlla('sotto il fornitore «n. … del … · società» e la scadenza', /n\. \d+\/2026 del \d{2}\/\d{2}\/\d{4} · \S+/.test(intest) && /(Scade il \d{2}\/\d{2}\/\d{4}|Scaduta da \d+ giorn[oi])$/.test(intest), intest);
+      const ufficioChiuso = await M.pagina.$eval('.gf-ufficio', x => x.textContent.replace(/\s+/g, ' ')).catch(() => '');
+      registro.controlla('arrivo, scadenza e imponibile non in testa ma in «Per l\'ufficio»', !/arrivata|imponibile/i.test(intest) && /Arrivata\s*\d{2}\/\d{2} alle \d{2}:\d{2}/.test(ufficioChiuso) && /Scadenza\s*\d{2}\/\d{2}\/\d{4}/.test(ufficioChiuso) && /Imponibile\s*[\d.,]+\s?€/.test(ufficioChiuso), ufficioChiuso);
+      registro.controlla('«Per l\'ufficio» sta dopo le righe', await M.pagina.evaluate(() => Boolean(document.querySelector('.gf-righe').compareDocumentPosition(document.querySelector('.gf-ufficio')) & Node.DOCUMENT_POSITION_FOLLOWING)));
       const uff = await M.pagina.$eval('.gf-ufficio', x => ({ aperto: x.open, testo: x.innerText })).catch(() => null);
       registro.controlla('«Per l\'ufficio» chiuso, e dentro gruppo e famiglia', uff && uff.aperto === false, JSON.stringify(uff));
       // PR 135, Designer 20/12 16:15 (ritocchi 1–3): riquadro chiuso con ▸ e zona da toccare di 56; niente «×»
@@ -223,7 +227,7 @@ module.exports = {
         const barra = document.querySelector('.gf-scelte');
         return { dubbi: document.querySelector('#gf-dubbi')?.dataset.dubbi, fondo: fondo && Math.round(fondo), barra: barra && Math.round(barra.getBoundingClientRect().top) };
       });
-      registro.controlla('fattura senza dubbi: la prima riga della codifica è intera sopra la barra', Boolean(senzaDubbi) && prova.dubbi === '0' && prova.fondo !== null && prova.fondo <= prova.barra + 1,
+      registro.controlla('fattura senza dubbi: la prima riga della codifica è intera sopra la barra', Boolean(senzaDubbi) && prova.dubbi === undefined && prova.fondo !== null && prova.fondo <= prova.barra + 1,
         `${senzaDubbi ? senzaDubbi.Numero : 'nessuna fattura senza dubbi nel banco'}: ${JSON.stringify(prova)}`);
 
       // ---------------------------------------------------------------- 5 proposta
@@ -338,8 +342,8 @@ module.exports = {
 
       // ---------------------------------------------------------------- 9 Codificata e barra per ruolo
       registro.titolo('9 «Da autorizzare» subito dopo la codifica, e il numero della barra');
-      const colore = await A.pagina.evaluate(k => { const r = document.querySelector(`.gf-riga[data-chiave="${CSS.escape(k)}"] .gf-stato`); const d = document.createElement('i'); d.style.color = 'var(--app-bordo-azione)'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return r ? { t: r.textContent.trim(), c: getComputedStyle(r).color, atteso: c } : null; }, k106).catch(() => null);
-      registro.controlla('la riga codificata dice «Da autorizzare» in app-bordo-azione', colore && /Da autorizzare/.test(colore.t) && colore.c === colore.atteso, JSON.stringify(colore));
+      const posto = await A.pagina.$eval(`.gf-riga[data-chiave="${k106}"]`, r => ({ gruppo: r.closest('.gf-parte-elenco').dataset.parte, stato: r.dataset.stato, scritto: /Da autorizzare/.test(r.innerText), voce: r.getAttribute('aria-label') })).catch(() => null);
+      registro.controlla('la fattura codificata passa in «Solo da autorizzare»; lo stato lo dice il gruppo, e la voce', posto && posto.gruppo === 'autorizzare' && posto.stato === 'da-autorizzare' && !posto.scritto && /Da autorizzare/.test(posto.voce), JSON.stringify(posto));
       registro.controlla('Anna (codifica): Da codificare 37, Da autorizzare 18', await numero(A.pagina, 'da-codificare') === 37 && await numero(A.pagina, 'da-autorizzare') === 18, `${await numero(A.pagina, 'da-codificare')}, ${await numero(A.pagina, 'da-autorizzare')}`);
       const voceA = await A.pagina.$eval('#barra-moduli .voce-moduli[data-modulo="giro-fatture"]', x => x.innerText).catch(() => '');
       registro.controlla('Anna: la barra conta Da codificare (37)', /\b37\b/.test(voceA), voceA.replace(/\n/g, ' '));
@@ -355,9 +359,11 @@ module.exports = {
       const P = await dispositivo('Paola Riva');
       await vai(P, '#/da-pagare', '.dp-elenco');
       const th = await P.pagina.$$eval('.dp-elenco th', x => x.map(y => y.textContent.trim())).catch(() => []);
-      registro.controlla('l\'intestazione è «In contabilità», non «Matrix»', th.includes('In contabilità') && !th.includes('Matrix'), th.join(', '));
-      const celle = await P.pagina.$$eval('.dp-elenco tbody tr', x => x.map(r => r.children[7] && r.children[7].textContent.trim())).catch(() => []);
-      registro.controlla('i valori sono «registrata» o «non ancora»', celle.length > 0 && celle.every(c => c === 'registrata' || c === 'non ancora'), [...new Set(celle)].join(', '));
+      // Da PC, dal 30/12/2026, il normale tace: niente colonna, si scrive solo l'eccezione.
+      const scritto = await P.pagina.$eval('.dp-elenco', x => x.textContent).catch(() => '');
+      registro.controlla('nessuna colonna «In contabilità» né «Matrix»', th.length > 0 && !th.includes('In contabilità') && !th.includes('Matrix'), th.join(', '));
+      registro.controlla('«registrata» non si scrive mai; l\'eccezione è «non ancora in contabilità», non «Matrix»',
+        scritto !== '' && !/(^|[^a-z])registrata|Matrix/i.test(scritto) && (scritto.match(/non ancora/g) || []).length === (scritto.match(/non ancora in contabilità/g) || []).length, scritto.slice(0, 200));
 
       // ---------------------------------------------------------------- 11 Stato fatture
       registro.titolo('11 Stato fatture: il menù Stato non cambia');
@@ -373,7 +379,7 @@ module.exports = {
       // ---------------------------------------------------------------- 12 secondo giro: automatiche, non registrata, famiglia
       registro.titolo('12 Autorizzate, «Non registrata», famiglia');
       registro.controlla('col filtro «da fare» le autorizzate non ci sono', await M.pagina.$('.gf-gruppo-elenco[data-gruppo="autorizzate"]') === null);
-      await M.pagina.selectOption('#gf-filtro', 'tutte').catch(() => {});
+      await scegliFiltro(M.pagina, '#gf-filtro', 'tutte').catch(() => {});
       await attesa(400);
       const aut = await M.pagina.$eval('.gf-gruppo-elenco[data-gruppo="autorizzate"]', x => ({ t: x.querySelector('h3').textContent.trim(), pulsanti: x.querySelectorAll('.gf-gruppo-testa .btn').length, stati: [...new Set([...x.querySelectorAll('.gf-stato')].map(y => y.textContent.trim()))], righe: x.querySelectorAll('.gf-riga').length })).catch(() => null);
       registro.controlla('«Autorizzate · 5»: senza pulsanti, 5 righe «Autorizzata dal giro»', aut && aut.t === 'Autorizzate · 5' && aut.pulsanti === 0 && aut.righe === 5 && JSON.stringify(aut.stati) === '["Autorizzata dal giro"]', JSON.stringify(aut));

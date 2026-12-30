@@ -55,7 +55,7 @@ export const LISTE = {
 //     per arrivare alla bolla dal blocco del fornitore.
 export const CAMPI = {
   ordini: {
-    leggi: ['ID', 'Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif/Title'],
+    leggi: ['ID', 'Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif/Title', 'FornitoreRifId'],
     espandi: ['FornitoreRif'],
     richieste: ['Title', 'Commessa', 'DataOrdine', 'Stato', 'FornitoreRif'],
     facoltative: ['ConsegnaPrevista'],
@@ -71,7 +71,7 @@ export const CAMPI = {
     richieste: ['IdClient', 'Commessa', 'Operatore', 'DataScatto', 'Stato', 'Fase', 'FaseProposta', 'FaseCorretta', 'RigheGenerate'],
   },
   carichi: {
-    leggi: ['ID', 'Title', 'DataConsegna', 'FornitoreRif/Title', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase/Title', 'StatoAttribuzione'],
+    leggi: ['ID', 'Title', 'DataConsegna', 'FornitoreRif/Title', 'FornitoreRifId', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase/Title', 'StatoAttribuzione'],
     espandi: ['FornitoreRif', 'Fase'],
     richieste: ['Title', 'DataConsegna', 'FornitoreRif', 'NumeroBolla', 'Quantita', 'UnitaMisura', 'Commessa', 'Fase', 'StatoAttribuzione'],
     facoltative: ['IdClient'],

@@ -13,6 +13,9 @@
 //   5  «Righe» sopra il PDF: scorrendo si arriva al PDF, alto almeno 480, e la validazione non lo copre;
 //   6  la disposizione entrerebbe con la barra di partenza → «Con la barra così larga…»; non entrerebbe nemmeno così →
 //      la frase di prima; la misura della barra ricordata e a video non cambia.
+//   7  dentro «Disponi la pagina» la maniglia fra scheda e PDF non si vede, non si tira e non prende il fuoco; quella
+//      della barra resta; torna, e tira, con «Annulla» e con «Fatto» (Designer, 30/12/2026; su ccbdde6 è rosso il primo
+//      controllo del momento, tutte e due le volte).
 const { creaBanco } = require('./banco-usabilita');
 const { FORNITORI } = require('./banco-dati');
 const aiuto = require('./aiuto');
@@ -193,6 +196,46 @@ module.exports = {
             const stretta = await misura();
             registro.controlla(`a 1.280 con «Fattura» a destra, barra ${barra || 'di partenza'}: non entra nemmeno con la barra di partenza, la frase di prima`,
               stretta.disposizione === 'fattura,righe | pdf' && stretta.avviso === 'La tua disposizione non entra: c’è quella di base.', JSON.stringify(stretta));
+          }
+
+          registro.titolo('7 La maniglia delle larghezze sta ferma dentro il momento');
+          await apri(1536, 864);
+          const MANIGLIA = '#sf-colonne > .sf-maniglia';
+          const stato = () => p.evaluate(sel => {
+            const m = document.querySelector(sel);
+            const barra = document.querySelector('.barra-maniglia');
+            const col = document.querySelector('#sf-col-a').getBoundingClientRect();
+            return {
+              vista: m.getClientRects().length > 0, x: Math.round(col.right + 8), y: Math.round(col.top + 300), scheda: Math.round(col.width),
+              alPosto: Math.abs(m.getBoundingClientRect().left + 8 - (col.right + 8)) <= 1, barra: barra.getClientRects().length > 0,
+              ricordate: localStorage.getItem('llitalia.larghezze'),
+            };
+          }, MANIGLIA);
+          // Tira dal punto dove la maniglia sta, che si veda o no.
+          const tira = async () => {
+            const { x, y } = await stato();
+            await p.mouse.move(x, y);
+            await p.mouse.down();
+            await p.mouse.move(x + 60, y, { steps: 6 });
+            await p.mouse.up();
+            await attesa(200);
+            return stato();
+          };
+          for (const [uscita, nome] of [['#rq-annulla', '«Annulla»'], ['#rq-fatto', '«Fatto»']]) {
+            const prima = await stato();
+            await p.click('#rq-disponi');
+            const dentro = await stato();
+            const tirata = await tira();
+            const fuoco = await p.$eval(MANIGLIA, m => { m.focus(); return document.activeElement === m; });
+            registro.controlla(`fino a ${nome}: non si vede, non si tira, non prende il fuoco; la barra tiene la sua`,
+              prima.vista && !dentro.vista && dentro.barra && tirata.scheda === prima.scheda && tirata.ricordate === prima.ricordate && !fuoco,
+              JSON.stringify({ prima, dentro, tirata, fuoco }));
+            await p.click(uscita);
+            await attesa(300);
+            const dopo = await stato();
+            const tirataDopo = await tira();
+            registro.controlla(`dopo ${nome}: è di nuovo al suo posto e tira`, dopo.vista && dopo.alPosto && tirataDopo.scheda === dopo.scheda + 60 && tirataDopo.alPosto,
+              JSON.stringify({ dopo, tirataDopo }));
           }
         }
         registro.controllaConsole(t.errori);

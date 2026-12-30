@@ -103,6 +103,8 @@ const SCANSIONE_ZONE = () => {
   const piccoli = [];
   const tutti = [];
   let contati = 0;
+  // Il controllo dei bordi scorre fino a ogni comando: alla fine tutto torna dov'era, se no misura diverso chi viene dopo.
+  const scorse = [...document.querySelectorAll('*')].filter(x => x.scrollHeight > x.clientHeight || x.scrollWidth > x.clientWidth).map(x => [x, x.scrollTop, x.scrollLeft]);
   for (const e of document.querySelectorAll(SEL)) {
     const r = e.getBoundingClientRect();
     const s = getComputedStyle(e);
@@ -121,8 +123,9 @@ const SCANSIONE_ZONE = () => {
     }
     // Un margine invisibile che un genitore ritaglia (overflow) non è una zona
     // da toccare: si guarda chi risponde davvero ai bordi dell'estensione.
+    // Un contenuto fermo (`inert`, mentre si dispone la pagina) non risponde a nessun tocco: i bordi non si provano.
     let tagliata = false;
-    if (dopo.content !== 'none' && dopo.position === 'absolute') {
+    if (dopo.content !== 'none' && dopo.position === 'absolute' && !e.closest('[inert]')) {
       e.scrollIntoView({ block: 'center' });
       const q = e.getBoundingClientRect();
       const x0 = q.left + parseFloat(dopo.left);
@@ -148,6 +151,7 @@ const SCANSIONE_ZONE = () => {
     const cella = e.classList.contains('bolle-giorno-cella');
     if (Math.round(h) < 56 || (cella ? Math.round(w) < 36 : (r.width < 56 && Math.round(w) < 56))) piccoli.push({ el: nome(e), testo: scritta, h: Math.round(h), w: Math.round(w) });
   }
+  for (const [x, su, lato] of scorse) { x.scrollTop = su; x.scrollLeft = lato; }
   return { contati, piccoli, tutti };
 };
 

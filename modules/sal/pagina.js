@@ -26,7 +26,7 @@ import {
   chiama, fraseDi, MOTIVI_BOZZA,
 } from './servizio.js';
 import {
-  colonnaPdf, collegaCopia, collegaApriPdf, bloccoCollegati, bottoneCopia, percorsoIntero,
+  colonnaPdf, collegaCopia, collegaApriPdf, bloccoCollegati, bottoneCopia, percorsoIntero, commessaCollegata,
 } from './registri.js';
 import { bloccoInvio, inviatoIl } from './invio.js';
 import {
@@ -539,7 +539,7 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
     const sv = dati.supervisiona;
     const lavorabile = STATI_LAVORABILI.includes(c.stato);
     const periodo = c.periodoDa || c.periodoA ? `${a.dataIt(c.periodoDa) || '…'} – ${a.dataIt(c.periodoA) || '…'}` : '';
-    const titolo = [fornitore(c), c.commessa || '', ok(c.numero) ? `SAL n. ${c.numero}` : ''].filter(Boolean).join(' · ');
+    const titolo = [e(fornitore(c)), commessaCollegata(c.commessa, 'storico'), ok(c.numero) ? `SAL n. ${c.numero}` : ''].filter(Boolean).join(' · ');
     const dove = q.p.dove === 'storico' ? TESTI_PAGINA.storico : TESTI_PAGINA.daFare;
     const sotto = [periodo ? TESTI_PAGINA.periodo(periodo) : '', c.arrivato ? TESTI_PAGINA.arrivato(a.dataIt(c.arrivato)) : '', q.p.dove === 'dafare' && q.p.tocca ? TESTI_PAGINA.tocca(q.p.tocca) : '']
       .filter(Boolean).join(' · ');
@@ -571,7 +571,8 @@ export function paginaSal(el, chiave, ancora, a, parametri = new URLSearchParams
       ${q.passo === 1 || q.passo === 2 ? bloccoGiri(sv, lavorabile) : ''}
       ${bloccoCollegati(dati, { conEmessi: q.p.dove === 'storico' })}`;
     el.querySelector('#sal-briciole').innerHTML = briciole(dove, q.p.dove === 'storico' ? `${ROTTA}/storico` : ROTTA, fornitore(c));
-    el.querySelector('#sal-titolo').innerHTML = numeroUnito(e(titolo));
+    // Un solo contenitore: da PC il titolo è un flex, e fra un pezzo e l'altro toglie gli spazi.
+    el.querySelector('#sal-titolo').innerHTML = `<span>${numeroUnito(titolo)}</span>`;
     // Modulo rifatto, da PC: testata e tabella a tutta larghezza, poi i riquadri.
     const largo = conCorrezioni() && pc;
     // «Il nostro SAL» ha dieci colonne (Scala, Piano, Alloggio, Fase…): da PC sta

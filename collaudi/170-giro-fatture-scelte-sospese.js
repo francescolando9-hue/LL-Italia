@@ -19,10 +19,11 @@
 //   8  il giro non si legge: nessun avviso e resta ricordata; alla lettura dopo lo dice;
 //   9  chiuso con «×» l'avviso non torna;
 //  10  l'evento atteso calcolato dall'app è quello della funzione.
+// Nella forma nuova il nome della fattura nell'avviso la apre (casi 1 e 5).
 const path = require('path');
 const { pathToFileURL } = require('url');
 const aiuto = require('./aiuto');
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 96; // +96 app, +97 funzioni
 const CHIAVE = 'llitalia.giro-fatture.scelte-sospese';
@@ -74,6 +75,10 @@ module.exports = {
       let dette = await perse(20000);
       registro.controlla('passati i 15 secondi dice quale non è partita', uguali(dette, [PERSA_A(nomeDi(k))]), dette.join(' / '));
       registro.controlla('nessun evento senza tocco', eventi().length === 0, String(eventi().length));
+      await apri('103/2026');
+      await p.click(`${AVVISO} .gf-avviso-fattura`, { timeout: 3000 }).catch(() => {});
+      const aperta = await p.waitForSelector(`.gf-fattura[data-chiave="${k}"]`, { timeout: 8000 }).then(() => true).catch(() => false);
+      registro.controlla('il nome nell\'avviso apre quella fattura, e l\'avviso resta', aperta && uguali(await perse(500), [PERSA_A(nomeDi(k))]) && eventi().length === 0);
       await perdi(false);
       await apri('101/2026');
       await scelta('a');
@@ -132,6 +137,7 @@ module.exports = {
       await ricarica();
       const dette = await perse();
       registro.controlla('14 autorizzazioni in un avviso solo', dette.length === 1 && /^14 autorizzazioni non sono partite, ridalle: .+ e altre 11\.$/.test(dette[0]) && eventi().length === 0, dette.join(' / '));
+      registro.controlla('dei tre nomi in vista ognuno è un comando', await p.$$eval(`${AVVISO} .gf-avviso-fattura`, x => x.length) === 3);
       registro.controlla('l\'avviso è rosso', await p.$eval(AVVISO, x => x.classList.contains('avviso-errore') && !x.classList.contains('avviso-attenzione')).catch(() => false));
       await apri('101/2026');
       await scelta('a');
@@ -157,7 +163,7 @@ module.exports = {
 
     registro.titolo('6 Codifica e autorizzazione di seguito, perse tutte e due');
     await conPagina(async ({ p, apri, scelta, regole, eventi, nomeDi, perdi, ricarica, invecchia, perse, firma }) => {
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       // La codifica resta in viaggio e non arriva; l'autorizzazione è con «Annulla» quando la pagina si chiude.
       regole.push({ azione: 'blocco', volte: 1, giu: true, ritardo: 60000 }, { azione: 'decidi', volte: 1, giu: true, ritardo: 60000 });
       const k = await apri('102/2026');
@@ -181,7 +187,7 @@ module.exports = {
 
     registro.titolo('7 Rinvio arrivato, autorizzazione data sopra persa');
     await conPagina(async ({ p, apri, scelta, eventi, nomeDi, perdi, ricarica, invecchia, perse, firma, finoA }) => {
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       const k = await apri('101/2026');
       await p.keyboard.press('r');
       await p.fill('#gf-testo', 'Rinvio di prova');
