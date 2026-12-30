@@ -21,7 +21,7 @@ export const FRASI = {
   nessunaDiCantiere: 'Nessuna fattura di cantiere da pagare.',
   nessunSal: 'Nessun SAL emesso.',
   // Chi non supervisiona riceve dalla funzione solo i SAL dei conteggi girati a lui.
-  nessunSalGirato: 'Nessun SAL di questo fornitore girato a te.',
+  nessunSalGirato: 'Nessun SAL emesso di questo fornitore girato a te.',
   // Testo del Designer (30/12/2026): si preme solo la seconda parte.
   salNonCollegati: 'I SAL non si leggono ancora per fornitore:',
   tuttiISal: 'apri tutti i SAL',

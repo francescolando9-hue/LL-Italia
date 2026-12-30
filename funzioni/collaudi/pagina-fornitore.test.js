@@ -136,7 +136,7 @@ test('5: i SAL emessi, solo per numero', () => {
   for (const dati of [{ sal: [s('b', 42), s('c', 0)] }, { sal: [s('b', 42)], troncato: true }]) assert.equal(righeSal(dati, 41, OGGI).collegati, false);
   assert.equal(righeSal({ sal: [s('a', 41), s('c', 0)] }, 41, OGGI).collegati, true, 'i suoi ci sono: si mostrano');
   // Chi non supervisiona riceve solo i SAL dei conteggi girati a lui: degli altri non si sa, e non si dice «nessuno».
-  for (const sal of [[], [s('b', 42)]]) assert.equal(righeSal({ sal, supervisiona: false }, 41, OGGI).vuoto, 'Nessun SAL di questo fornitore girato a te.');
+  for (const sal of [[], [s('b', 42)]]) assert.equal(righeSal({ sal, supervisiona: false }, 41, OGGI).vuoto, 'Nessun SAL emesso di questo fornitore girato a te.');
   assert.equal(righeSal({ sal: [], supervisiona: true }, 41, OGGI).vuoto, 'Nessun SAL emesso.');
   assert.equal(righeSal({ sal: [s('c', 0)], supervisiona: false }, 41, OGGI).collegati, false);
   const pronto = s('p', 41, { pdf: 'x', invio: { a: 'A: prova@esempio.invalid', esito: '' } });

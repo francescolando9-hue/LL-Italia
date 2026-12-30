@@ -15,7 +15,7 @@
 //      frasi; solo noleggi: la sua frase; anagrafica giù: ordini e arrivi ci sono, le fatture dicono che non si leggono;
 //   6  funzioni di prima: nessun riquadro mostra righe di altri, ognuno dice che non si legge;
 //   7  SAL collegati: due SAL, il titolo porta agli emessi filtrati (due righe); chi non supervisiona, e non ha niente
-//      di girato, legge «Nessun SAL di questo fornitore girato a te.» e mai «Nessun SAL emesso.»;
+//      di girato, legge «Nessun SAL emesso di questo fornitore girato a te.» e mai «Nessun SAL emesso.»;
 //   8  dal nome: con due moduli porta alla pagina da Magazzino e Stato fatture, con uno solo resta com'era; «Indietro»
 //      c'è e porta alla Home;
 //   9  a 360, 390, 1024, 1536 e 1920, chiaro e scuro: niente di lato, contrasti ≥ 4,5, testi ≥ 14 px, comandi alti
@@ -176,7 +176,7 @@ module.exports = {
     const L = await dispositivo('sal', pc(1536));
     await vai(L, PAGINA, PRONTA);
     const suoiSal = (await leggi(L.pagina)).find(b => b.quale === 'sal');
-    registro.controlla('chi non supervisiona: si dice che non è girato a lui', suoiSal.righe.length === 0 && suoiSal.coda === 'Nessun SAL di questo fornitore girato a te.', JSON.stringify(suoiSal));
+    registro.controlla('chi non supervisiona: si dice che non è girato a lui', suoiSal.righe.length === 0 && suoiSal.coda === 'Nessun SAL emesso di questo fornitore girato a te.', JSON.stringify(suoiSal));
     stato.salCollegati = false;
 
     registro.titolo('8 Dal nome alla pagina');

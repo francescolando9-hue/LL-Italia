@@ -6,7 +6,7 @@
 import { bollaHref, giornoDiRoma } from '../magazzino/fornitori.js';
 import { DA_REGISTRARE, giornoMeseOra, dataOraIt } from '../magazzino/index.js';
 import { parolaStato } from '../magazzino/stati.js';
-import { VUOTO, SOLO_PRESTAZIONI_ARRIVATE } from '../magazzino/materiali.js';
+import { SOLO_PRESTAZIONI_ARRIVATE } from '../magazzino/materiali.js';
 import { titoloDi, luogo, urgenzaDi, fraseAttesa } from '../segnalazioni/index.js';
 import { quandoFoto } from '../../core/foto-vista.js';
 import { etichettaFaseOLotto } from '../../core/anagrafica.js';
@@ -21,7 +21,9 @@ export const FRASI = {
   nessunaBolla: 'Nessuna bolla da registrare.',
   // Il server legge le ultime 500 bolle del cantiere: oltre, delle più vecchie non si sa.
   nessunaBollaRecente: 'Nessuna bolla da registrare fra le più recenti.',
-  nessunSalGirato: 'Nessun SAL di questo cantiere girato a te.',
+  // Non «niente di arrivato»: accanto, «Bolle da registrare» può averne (Designer, 30/12/2026).
+  nessunMateriale: 'Nessun materiale ancora registrato in questo cantiere.',
+  nessunSalGirato: 'Nessun SAL emesso di questo cantiere girato a te.',
   nessunSalRecente: 'Nessun SAL di questo cantiere fra i più recenti.',
   // I non partiti non sono righe del riquadro, ma nello Storico o in «Da fare» ci sono.
   salNonInviati: 'Ci sono SAL di questo cantiere non ancora inviati.',
@@ -84,7 +86,7 @@ export function unisciFatture(scadute, tutte) {
 export const righeFatture = (risposta, oggi = oggiRoma()) => ({ ...base.righeFatture(risposta, oggi, true), senzaQuanti: true });
 
 export function righeArrivi(risposta, cantiere, oggi = oggiRoma(), bolle = null) {
-  return { ...base.righeArrivi(risposta, oggi, bolle, cantiere), vuoto: (risposta.carichi || []).length ? SOLO_PRESTAZIONI_ARRIVATE : VUOTO, senzaQuanti: true };
+  return { ...base.righeArrivi(risposta, oggi, bolle, cantiere), vuoto: (risposta.carichi || []).length ? SOLO_PRESTAZIONI_ARRIVATE : FRASI.nessunMateriale, senzaQuanti: true };
 }
 
 export function righeSalDi(dati, cantiere, oggi = oggiRoma()) {

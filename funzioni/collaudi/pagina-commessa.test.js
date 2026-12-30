@@ -167,7 +167,7 @@ test('6: gli arrivi, col fornitore e senza dire quanti', () => {
   assert.deepEqual(piano(r.righe[0]), ['Bolla n. 104', 'Colla, 60 sacchi', 'Fornitore Alfa · arrivata il 14/12', '']);
   assert.deepEqual(r.righe.map(x => x.href), ['#/magazzino/SNZ2.2/bolle?bolla=504', '', '', '']);
   assert.match(testoDi(righeHtml(r)), /e altre$/);
-  assert.equal(righeArrivi({ carichi: [] }, 'SNZ2.2', OGGI).vuoto, 'Ancora niente di arrivato in questo cantiere.');
+  assert.equal(righeArrivi({ carichi: [] }, 'SNZ2.2', OGGI).vuoto, 'Nessun materiale ancora registrato in questo cantiere.');
   assert.equal(righeArrivi({ carichi: [c(5, { natura: 'Nolo' })] }, 'SNZ2.2', OGGI).vuoto, 'Nessun materiale arrivato in questo cantiere: finora solo trasporti, lavorazioni o noleggi.');
 });
 
@@ -183,7 +183,7 @@ test('7: i SAL emessi del cantiere', () => {
   assert.match(testoDi(righeHtml(r)), /e altri$/);
   assert.equal(righeSalDi({ sal: [s('m', { commessa: 'MAR' })] }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.');
   assert.equal(righeSalDi({ sal: [s('m', { commessa: 'MAR' })], troncato: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere fra i più recenti.');
-  for (const troncato of [false, true]) assert.equal(righeSalDi({ sal: [], supervisiona: false, troncato }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere girato a te.');
+  for (const troncato of [false, true]) assert.equal(righeSalDi({ sal: [], supervisiona: false, troncato }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso di questo cantiere girato a te.');
   assert.equal(righeSalDi({ sal: [], supervisiona: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.');
   // Un SAL del cantiere non ancora partito non è una riga, ma c'è: «Nessun SAL» non sarebbe vero.
   for (const troncato of [false, true]) {
