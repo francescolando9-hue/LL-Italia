@@ -285,16 +285,23 @@ module.exports = {
         rotta === 'L\'ordine non si può cercare adesso: riprova riaprendo la pagina.' && (await t.$$eval('.mg-riga-bolla', x => x.length)) === 5, rotta);
 
       // Da PC.
-      registro.titolo('5 ter Magazzino da PC: l\'ordine nella colonna, le bolle nell\'ordine');
+      registro.titolo('5 ter Magazzino da PC: l\'ordine nella riga aperta, le bolle nell\'ordine');
       const P = await nuovo(PC);
       const p = P.pagina;
       await vai(p, '#/magazzino/CED/bolle', '.mg-tabella tbody tr');
-      await p.waitForFunction(() => !document.querySelector('.mg-col-legami')?.innerText.includes('…'), null, { timeout: 15000 }).catch(() => {});
-      const colonna = await p.$$eval('.mg-tabella tbody tr', x => x.map(r => r.querySelectorAll('.mg-col-legami .mg-vai-ordine').length));
-      registro.controlla('colonna «Ordini aperti del fornitore», dalla bolla più recente: 1, 0, 1, 1, 2 (Delta nessuno; la più vecchia Alfa e Beta)',
+      // Dal 30/12/2026 gli ordini non sono più una colonna: stanno nella riga aperta, una alla volta.
+      await p.waitForFunction(() => !/…/.test(document.querySelector('.mg-tabella')?.innerText || '…'), null, { timeout: 15000 }).catch(() => {});
+      const ids = await p.$$eval('tr.mg-tr-bolla', x => x.map(r => r.dataset.bolla));
+      const colonna = [];
+      for (const id of ids) {
+        await p.click(`tr.mg-tr-bolla[data-bolla="${id}"] > td:nth-child(5)`);
+        colonna.push(await p.$$eval('tr.mg-tr-dentro .mg-vai-ordine', x => x.length));
+      }
+      registro.controlla('ordini aperti del fornitore nella riga aperta, dalla bolla più recente: 1, 0, 1, 1, 2 (Delta nessuno; la più vecchia Alfa e Beta)',
         JSON.stringify(colonna) === '[1,0,1,1,2]', JSON.stringify(colonna));
-      const link = await p.$eval('.mg-col-legami .mg-vai-ordine', a => a.getAttribute('href'));
-      await p.click('.mg-col-legami .mg-vai-ordine');
+      await p.click(`tr.mg-tr-bolla[data-bolla="${ids[0]}"] > td:nth-child(5)`);
+      const link = await p.$eval('tr.mg-tr-dentro .mg-vai-ordine', a => a.getAttribute('href'));
+      await p.click('tr.mg-tr-dentro .mg-vai-ordine');
       await p.waitForSelector('.mg-legami-pc .mg-vai-bolla', { timeout: 15000 }).catch(() => {});
       const pcOrdine = await p.evaluate(() => ({
         aperto: document.querySelector('.mg-riga-ordine[aria-current="true"]')?.dataset.ordine,

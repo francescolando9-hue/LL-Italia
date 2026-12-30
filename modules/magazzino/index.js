@@ -9,7 +9,9 @@
 //   #/magazzino                       scelta del cantiere (M2)
 //   #/magazzino/<commessa>/fornitori  per fornitore (dalla 0.63.0, consegna §7):
 //                                     la vista con cui si apre il cantiere
-//   #/magazzino/<commessa>/bolle      le bolle mandate dal cantiere (M4, stati P9)
+//   #/magazzino/<commessa>/bolle      le bolle mandate dal cantiere (M4, stati P9).
+//                                     Da PC: «sono state registrate tutte?», con
+//                                     ricerca, conto ed eccezioni; la riga si apre
 //   #/magazzino/<commessa>/ordini     gli ordini non evasi, con le righe (M5)
 //   #/magazzino/<commessa>/arrivato   cosa è arrivato da `Carichi` (M6), con la
 //                                     scritta che le uscite non si contano: la
@@ -398,7 +400,22 @@ export const FRASI_BOLLE = {
   foto: 'Apri la foto',
   // Il filtro del giorno che non trova bolle (non disegnato dal Designer).
   nessunaNelGiorno: 'Nessuna bolla in questi giorni.',
+  // Da PC (30/12/2026): la forma «una pagina, una domanda».
+  mandata: nome => `Mandata da ${nome}`,
+  // Il conto: le bolle del giorno scelto, poi solo le eccezioni (gli zeri tacciono).
+  conto: (viste, tutte, cercando, daRegistrare, scartate) => [
+    FRASI_ARRIVATO.conto(viste, tutte, cercando),
+    daRegistrare ? `${daRegistrare} da registrare` : '',
+    scartate ? `${scartate} ${scartate === 1 ? 'scartata' : 'scartate'}` : '',
+  ].filter(Boolean).join(' · '),
+  altriGiorni: n => `${n} da registrare in altri giorni ›`,
 };
+// «Da registrare»: arrivata o in lavorazione.
+const DA_REGISTRARE = ['Nuova', 'Proposta'];
+// L'ordine della colonna «Stato»: le eccezioni insieme, in cima al primo tocco; poi ciò che non si
+// riconosce e per ultime le registrate.
+const ORDINE_STATI = ['Nuova', 'Proposta', 'Scartata', 'Annullata', '', 'Lavorata'];
+const ordineStato = stato => ORDINE_STATI.indexOf(ORDINE_STATI.includes(stato) ? stato : '');
 // «05/12 alle 09:14» (ora di Roma); senza ora, «05/12».
 function giornoMeseOra(iso) {
   const t = Date.parse(iso);
@@ -441,14 +458,6 @@ export function titoloBolla(chi) {
   return [chi.fornitori.join(', ') || SENZA_NOME, chi.numeri.length ? FRASI_BOLLE.numeri(chi.numeri) : ''].filter(Boolean).join(' · ');
 }
 
-// Gli articoli di una bolla aperta da PC (le altre parti sono nelle colonne).
-function articoliBolla(b, leg) {
-  if (leg === undefined) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.inLettura)}</p>`;
-  if (leg === null) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.nonLetti)}</p>`;
-  const x = leg.perBolla.get(b.id);
-  if (!x || !x.carichi.length) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.senzaCarichi)}</p>`;
-  return x.carichi.map(c => `<div class="mg-sottoriga"><span>${e(c.articolo || '—')}</span><span class="mg-sec">${e(quantita(c.quantita))} ${e(c.unita)}</span></div>`).join('');
-}
 // «Apri la foto» sta sotto il dettaglio, in un blocco suo: il dettaglio resta com'era.
 const bottoneFoto = b => `<div class="mg-sotto-righe mg-foto-riga"><button type="button" class="btn btn-secondario btn-piccolo mg-foto-bolla" data-foto-bolla="${b.id}">${e(FRASI_BOLLE.foto)}</button></div>`;
 
@@ -462,7 +471,7 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
     return null;
   }
   const commessa = commessaDi();
-  const righe = bolle.map(b => ({ ...b, faseTesto: fase(b.fase), statoTesto: parolaStato(b.stato), fornitoreTesto: '', numeroTesto: '' }));
+  const righe = bolle.map(b => ({ ...b, faseTesto: fase(b.fase), statoOrdine: ordineStato(b.stato), fornitoreTesto: '', numeroTesto: '' }));
   // Dalla 0.63.0: la bolla aperta dal blocco di un fornitore (`?bolla=<id>`);
   // dalla 0.64.0 al telefono è anche aperta, dalla 0.66.7 anche da PC.
   const chiesta = Number(parametri && parametri.get && parametri.get('bolla')) || 0;
@@ -483,9 +492,18 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
     Object.assign(ordinePc, prima.ordine);
   }
   if (menu) menu.value = filtro;
-  ritorno.stato = () => ({ filtro, aperta, ordine: { ...ordinePc } });
-  corpo.innerHTML = '<div id="mg-bolle-elenco"></div>';
+  // Da PC sopra la tabella stanno la ricerca, il conto e le eccezioni degli altri giorni.
+  corpo.innerHTML = `${pc ? `<div class="mg-pf-filtri mg-arr-filtri">
+      <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
+        <input type="search" id="mg-bol-cerca" placeholder="${e(FRASI_ARRIVATO.cerca)}" aria-label="Cerca articolo, fornitore o bolla" autocomplete="off" enterkeyhint="search"></label>
+      <span class="mg-arr-conto" id="mg-bol-conto" role="status"></span>
+      <button type="button" class="mg-bol-altri" id="mg-bol-altri" hidden></button>
+    </div>` : ''}<div id="mg-bolle-elenco"></div>`;
   const posto = corpo.querySelector('#mg-bolle-elenco');
+  const campo = corpo.querySelector('#mg-bol-cerca');
+  if (campo && prima) campo.value = prima.cerca || '';
+  let cercato = campo ? piana(campo.value).trim() : '';
+  ritorno.stato = () => ({ filtro, aperta, ordine: { ...ordinePc }, cerca: campo ? campo.value : '' });
 
   const disegnaTelefono = visti => {
     posto.innerHTML = `<section class="mg-scheda"><div class="mg-righe">${visti.map(b => {
@@ -507,45 +525,115 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
   const colonne = [
     { chiave: 'scattata', titolo: 'Scattata', ordina: true },
     { chiave: 'fornitoreTesto', titolo: 'Fornitore', ordina: true },
-    { chiave: 'numeroTesto', titolo: 'N. bolla' },
-    { chiave: 'da', titolo: 'Da', ordina: true },
+    { chiave: 'numeroTesto', titolo: 'Bolla' },
+    { chiave: 'cosa', titolo: 'Che cosa' },
     { chiave: 'faseTesto', titolo: 'Fase', ordina: true },
-    { chiave: 'righe', titolo: 'Righe', num: true },
-    { chiave: 'statoTesto', titolo: 'Stato', ordina: true },
-    { chiave: 'ordini', titolo: 'Ordini aperti del fornitore' },
+    { chiave: 'statoOrdine', titolo: 'Stato', ordina: true },
   ];
-  // Da PC l'ordine è nell'ultima colonna: un tocco ci porta (M1, dalla 0.64.0).
-  const cellaOrdini = b => {
-    if (leg === undefined) return '<span class="mg-sec">…</span>';
-    const x = leg && leg.perBolla.get(b.id);
-    if (!x || !x.ordini.length) return '<span class="mg-sec">—</span>';
-    return x.ordini.map(o => `<a class="mg-vai-ordine mg-link-cella" href="${ordineHref(commessa, o)}">${e(FRASI_LEGAMI.vaiOrdine(o))} ›</a>`).join('');
+  // Ciò che i carichi dicono di una bolla: undefined in lettura, null se non letti o senza carichi.
+  const suoi = b => (leg === undefined ? undefined : (leg && leg.perBolla.get(b.id)) || null);
+  const contiene = v => piana(v).includes(cercato);
+  const trovato = c => Boolean(cercato) && contiene(c.articolo);
+  // Finché i carichi non sono letti si trova solo per chi l'ha mandata.
+  const passa = b => {
+    if (!cercato || contiene(b.da)) return true;
+    const x = suoi(b);
+    return Boolean(x) && x.carichi.some(c => contiene(c.articolo) || contiene(c.fornitore) || contiene(c.bolla));
   };
+  // L'anno si scrive solo se non è quello di adesso.
+  const scattata = b => (giornoDiRoma(b.scattata).slice(0, 4) === oggi.slice(0, 4) ? giornoMeseOra(b.scattata) : dataOraIt(b.scattata));
+  const niente = '<span class="mg-sec">—</span>';
+  const attesa = '<span class="mg-sec">…</span>';
+  const fornitori = x => x.fornitori.map((f, i) => fornitoreHtml(commessa, senzaForma(f), x.idFornitori[i])).join('');
   const cellaFornitore = b => {
-    if (leg === undefined) return '<span class="mg-sec">…</span>';
-    if (leg === null) return '<span class="mg-sec">—</span>';
-    const x = leg.perBolla.get(b.id);
-    return b.fornitoreTesto ? x.fornitori.map((f, i) => fornitoreHtml(commessa, senzaForma(f), x.idFornitori[i])).join(', ') : `<span class="mg-non-letto">${e(FRASI_BOLLE.nonLetto)}</span>`;
+    const x = suoi(b);
+    if (x === undefined) return attesa;
+    if (leg === null) return niente;
+    return b.fornitoreTesto
+      ? `<span class="mg-bol-fornitori" title="${e(b.fornitoreTesto)}">${fornitori(x)}</span>`
+      : `<span class="mg-non-letto mg-bol-testo">${e(FRASI_BOLLE.nonLetto)}</span>`;
+  };
+  const testo = v => (v ? `<span class="mg-bol-testo" title="${e(v)}">${e(v)}</span>` : niente);
+  const quanto = c => `<span class="mg-arr-quanto">${e(quantita(c.quantita))} ${e(c.unita)}</span>`;
+  // Il primo articolo, o quello cercato: con la quantità se è solo, se no quanti altri.
+  const cosa = b => {
+    const x = suoi(b);
+    if (x === undefined) return attesa;
+    if (!x || !x.carichi.length) return niente;
+    const c = x.carichi.find(trovato) || x.carichi[0];
+    const altri = x.carichi.length - 1;
+    return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(c) ? ' mg-trovato' : ''}" title="${e(c.articolo || '')}">${vuoto(c.articolo)}</span>${altri
+      ? `<span class="mg-sec mg-arr-altri">+ ${plurale(altri, 'articolo', 'articoli')}</span>`
+      : `<span aria-hidden="true">·</span>${quanto(c)}`}</span>`;
+  };
+  // «Registrata» è il caso normale: a video tace, per chi ascolta resta la parola.
+  const stato = b => (b.stato === 'Lavorata'
+    ? `<span class="mg-solo-lettore">${e(parolaStato(b.stato))}</span>`
+    : pillolaStato(b.stato) || niente);
+  const articoli = x => {
+    if (leg === undefined) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.inLettura)}</p>`;
+    if (leg === null) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.nonLetti)}</p>`;
+    if (!x || !x.carichi.length) return `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.senzaCarichi)}</p>`;
+    const fasi = x.carichi.map(c => fase(c.fase));
+    const conFase = new Set(fasi.filter(Boolean)).size > 1;
+    return `<table class="mg-arr-articoli"><thead><tr><th scope="col">Articolo</th><th scope="col">Quantità</th>${conFase ? '<th scope="col">Fase</th>' : ''}</tr></thead>
+      <tbody>${x.carichi.map((c, i) => `<tr><td><span class="mg-arr-art${trovato(c) ? ' mg-trovato' : ''}">${vuoto(c.articolo)}</span></td><td>${quanto(c)}</td>${conFase ? `<td>${vuoto(fasi[i])}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+  };
+  const ordiniDi = (b, x) => {
+    if (!x || !x.carichi.length) return '';
+    const chi = x.fornitori.map(senzaForma).join(', ') || SENZA_NOME;
+    return `<div class="mg-bol-ordini" data-legami-bolla="${b.id}">${x.ordini.length
+      ? `<p class="mg-bol-titolo">${e(FRASI_LEGAMI.ordini(chi))}</p><div class="mg-bol-vie">${x.ordini.map(o => `<a class="mg-vai-ordine mg-link-cella" href="${ordineHref(commessa, o)}">${e(FRASI_LEGAMI.vaiOrdine(o))} ›</a>`).join('')}</div>`
+      : `<p class="mg-sec mg-bol-riga">${e(FRASI_LEGAMI.nessunOrdine(chi))}</p>`}</div>`;
+  };
+  const dentro = b => {
+    const x = suoi(b);
+    return `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-bol-dentro-${b.id}" data-dentro="${b.id}"><td colspan="${colonne.length + 1}"><div class="mg-bolla-dentro mg-bol-dentro">
+      ${articoli(x)}${b.da ? `<p class="mg-bol-riga mg-bol-mandata">${e(FRASI_BOLLE.mandata(b.da))}</p>` : ''}${ordiniDi(b, x)}${bottoneFoto(b)}</div></td></tr>`;
   };
   const rigaPc = b => {
     const su = b.id === aperta;
-    const classi = [b.id === chiesta ? 'mg-evidenza' : '', su ? 'mg-aperta' : ''].filter(Boolean).join(' ');
-    return `<tr data-bolla="${b.id}" class="mg-tr-bolla${classi ? ` ${classi}` : ''}" tabindex="0" aria-expanded="${su}"${b.id === chiesta ? ' aria-current="true"' : ''}>
-    <td>${e(dataOraIt(b.scattata))}</td><td>${cellaFornitore(b)}</td><td>${b.numeroTesto ? e(b.numeroTesto) : '<span class="mg-sec">—</span>'}</td>
-    <td>${vuoto(b.da)}</td><td>${vuoto(b.faseTesto)}</td>
-    <td class="mg-num">${b.righe === null || b.righe === undefined ? '<span class="mg-sec">—</span>' : e(quantita(b.righe))}</td>
-    <td>${pillolaStato(b.stato) || '<span class="mg-sec">—</span>'}</td><td class="mg-col-legami">${cellaOrdini(b)}</td></tr>
-    ${su ? `<tr class="mg-tr-dentro" data-dentro="${b.id}"><td colspan="${colonne.length}"><div class="mg-sotto-righe mg-bolla-dentro">${articoliBolla(b, leg)}</div>${bottoneFoto(b)}</td></tr>` : ''}`;
+    const classi = ['mg-arr-riga', 'mg-tr-bolla', b.id === chiesta ? 'mg-evidenza' : '', su ? 'mg-aperta' : ''].filter(Boolean).join(' ');
+    const nome = `Dettaglio della bolla ${b.numeroTesto || 'senza numero'} di ${b.fornitoreTesto || 'fornitore non indicato'}, scattata il ${dataOraIt(b.scattata)}`;
+    return `<tr data-bolla="${b.id}" class="${classi}"${b.id === chiesta ? ' aria-current="true"' : ''}>
+    <td class="mg-bol-quando">${e(scattata(b))}</td><td>${cellaFornitore(b)}</td><td>${testo(b.numeroTesto)}</td>
+    <td>${cosa(b)}</td><td>${testo(b.faseTesto)}</td><td class="mg-bol-stato">${stato(b)}</td>
+    <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-bol-dentro-${b.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su ? dentro(b) : ''}`;
   };
-
-  const disegna = () => {
-    const visti = righe.filter(b => nelGiorno(b, filtro, oggi));
-    if (visti.length === 0) {
+  const daRegistrare = elenco => elenco.filter(b => DA_REGISTRARE.includes(b.stato)).length;
+  // Ordinando per un'altra colonna, a parità le bolle vanno dalla più recente. Per data restano
+  // nell'ordine del telefono, anche quando due sono dello stesso istante.
+  const ordinate = viste => ordina(ordinePc.chiave === 'scattata' ? viste : ordina(viste, 'scattata', 'giu'), ordinePc.chiave, ordinePc.verso);
+  const disegnaPc = () => {
+    const delGiorno = righe.filter(b => nelGiorno(b, filtro, oggi));
+    const viste = delGiorno.filter(passa);
+    corpo.querySelector('#mg-bol-conto').textContent = delGiorno.length
+      ? FRASI_BOLLE.conto(viste.length, delGiorno.length, Boolean(cercato), daRegistrare(viste), viste.filter(b => b.stato === 'Scartata').length) : '';
+    // Ciò che il filtro «Giorno» nasconde e va ancora registrato si dice comunque.
+    const fuori = daRegistrare(righe) - daRegistrare(delGiorno);
+    const altri = corpo.querySelector('#mg-bol-altri');
+    altri.hidden = fuori === 0;
+    altri.textContent = fuori ? FRASI_BOLLE.altriGiorni(fuori) : '';
+    if (delGiorno.length === 0) {
       posto.innerHTML = vuotoNeutro(FRASI_BOLLE.nessunaNelGiorno);
       return;
     }
+    posto.innerHTML = `<section class="mg-scheda">${viste.length
+      ? `<div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi mg-bolle-pc">
+      <colgroup><col class="mg-b-quando"><col class="mg-b-fornitore"><col class="mg-b-bolla"><col><col class="mg-b-fase"><col class="mg-b-stato"><col class="mg-c-apri"></colgroup>
+      <thead><tr>${colonne.map(c => testaColonna(c, ordinePc)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
+      <tbody>${ordinate(viste).map(rigaPc).join('')}</tbody></table></div>`
+      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${piede(dati, bolle.length, 'bolle')}</section>`;
+  };
+
+  const disegna = () => {
     if (pc) {
-      tabella(posto, dati, visti, colonne, ordinePc, rigaPc, 'bolle', true);
+      disegnaPc();
+      return;
+    }
+    const visti = righe.filter(b => nelGiorno(b, filtro, oggi));
+    if (visti.length === 0) {
+      posto.innerHTML = vuotoNeutro(FRASI_BOLLE.nessunaNelGiorno);
       return;
     }
     // Al telefono le bolle vanno per data di scatto, dalla più recente, come da PC
@@ -553,17 +641,19 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
     // nell'ordine in cui le dà il server, e le date saltavano.
     disegnaTelefono(ordina(visti, 'scattata', 'giu'));
     // Al telefono ogni riga ha il suo ascoltatore, come prima della 0.66.7.
-    posto.querySelectorAll('.mg-riga-bolla').forEach(r => r.addEventListener('click', () => apriChiudi(Number(r.dataset.bolla))));
+    posto.querySelectorAll('.mg-riga-bolla').forEach(r => r.addEventListener('click', () => apriTelefono(Number(r.dataset.bolla))));
   };
 
   const apriChiudi = id => {
     aperta = aperta === id ? 0 : id;
     disegna();
-    const di = posto.querySelector(`.mg-riga-bolla[data-bolla="${id}"], tr.mg-tr-bolla[data-bolla="${id}"]`);
-    if (di) di.focus();
   };
-  // Da PC (e per «Apri la foto») un ascoltatore solo, sul contenitore: la
-  // tabella si ridisegna anche da sé, quando si riordina.
+  const apriTelefono = id => {
+    apriChiudi(id);
+    posto.querySelector(`.mg-riga-bolla[data-bolla="${id}"]`)?.focus();
+  };
+  // Per la tabella da PC (e per «Apri la foto») un ascoltatore solo, sul contenitore:
+  // la tabella si ridisegna quando si riordina, si cerca o si apre una riga.
   posto.addEventListener('click', ev => {
     const foto = ev.target.closest('.mg-foto-bolla');
     if (foto) {
@@ -571,17 +661,42 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
       if (b) apriFotoBolla(commessa, b);
       return;
     }
-    if (ev.target.closest('a, button, .mg-tr-dentro')) return;
+    if (!pc) return;
+    const colonna = ev.target.closest('.mg-ordina');
+    if (colonna) {
+      const k = colonna.dataset.chiave;
+      if (ordinePc.chiave === k) ordinePc.verso = ordinePc.verso === 'giu' ? 'su' : 'giu';
+      else Object.assign(ordinePc, { chiave: k, verso: 'su' });
+      disegna();
+      posto.querySelector(`.mg-ordina[data-chiave="${k}"]`)?.focus();
+      return;
+    }
+    // Tutta la riga è il comando, tranne i collegamenti; la freccia è il suo comando da tastiera.
+    if (ev.target.closest('a, .mg-tr-dentro')) return;
     const r = ev.target.closest('tr.mg-tr-bolla');
-    if (r) apriChiudi(Number(r.dataset.bolla));
+    if (!r) return;
+    const id = Number(r.dataset.bolla);
+    apriChiudi(id);
+    // Il fuoco torna alla freccia solo da tastiera (Invio e Spazio danno un clic senza conteggio).
+    if (!ev.detail) posto.querySelector(`tr[data-bolla="${id}"] .mg-apri`)?.focus({ preventScroll: true });
   });
-  posto.addEventListener('keydown', ev => {
-    if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    const r = ev.target.closest && ev.target.closest('tr.mg-tr-bolla');
-    if (!r || ev.target !== r) return;
-    ev.preventDefault();
-    apriChiudi(Number(r.dataset.bolla));
-  });
+  if (campo) {
+    campo.addEventListener('input', () => {
+      cercato = piana(campo.value).trim();
+      disegna();
+    });
+    corpo.querySelector('#mg-bol-altri').addEventListener('click', () => {
+      filtro = 'tutte';
+      if (menu) menu.value = filtro;
+      // La ricerca si toglie: le bolle annunciate devono vedersi.
+      campo.value = '';
+      cercato = '';
+      Object.assign(ordinePc, { chiave: 'statoOrdine', verso: 'su' });
+      disegna();
+      // Il comando sparisce: il fuoco va alla colonna su cui si è ordinato.
+      posto.querySelector('.mg-ordina[data-chiave="statoOrdine"]')?.focus({ preventScroll: true });
+    });
+  }
   if (menu) {
     menu.onchange = () => {
       filtro = GIORNI.some(g => g.id === menu.value) ? menu.value : GIORNO_INIZIALE;
@@ -625,27 +740,6 @@ function apriFotoBolla(commessa, b) {
 function commessaDi() {
   const m = /^#\/magazzino\/([^/?]+)/.exec(location.hash || '');
   try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
-}
-
-// Una tabella da PC che si riordina toccando le intestazioni.
-// `tieni` (dalla 0.66.7): `iniziale` è lo stato dell'ordinamento da tenere fra un
-// ridisegno e l'altro (le bolle da PC si aprono ridisegnando la tabella).
-function tabella(corpo, dati, righe, colonne, iniziale, riga, cosa, tieni = false) {
-  const stato = tieni ? iniziale : { ...iniziale };
-  const disegna = () => {
-    corpo.innerHTML = `<section class="mg-scheda"><div class="mg-tabella-scorre"><table class="mg-tabella">
-      <thead><tr>${colonne.map(c => testaColonna(c, stato)).join('')}</tr></thead>
-      <tbody>${ordina(righe, stato.chiave, stato.verso).map(riga).join('')}</tbody></table></div>${piede(dati, righe.length, cosa)}</section>`;
-    corpo.querySelectorAll('.mg-ordina').forEach(b => b.addEventListener('click', () => {
-      const k = b.dataset.chiave;
-      if (stato.chiave === k) stato.verso = stato.verso === 'giu' ? 'su' : 'giu';
-      else Object.assign(stato, { chiave: k, verso: 'su' });
-      disegna();
-      const di = corpo.querySelector(`.mg-ordina[data-chiave="${k}"]`);
-      if (di) di.focus();
-    }));
-  };
-  disegna();
 }
 
 // Porta in vista la bolla chiesta, appena è disegnata.

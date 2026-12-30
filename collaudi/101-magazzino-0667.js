@@ -30,9 +30,9 @@
 //   4  la riga si apre come prima («Da Gamma Idraulica srl», l'articolo) e dentro
 //      c'è «Apri la foto»: la foto si apre nel visore unico, letta con l'azione
 //      `foto` della funzione del Magazzino; quella che non c'è più lo dice;
-//   5  da PC (1536) le colonne sono Scattata, Fornitore, N. bolla, Da, Fase, Righe,
-//      Stato, Ordini aperti del fornitore; la riga si apre al clic e sotto ha gli
-//      articoli e «Apri la foto»; un secondo clic la chiude; l'ordinamento scelto
+//   5  da PC (1536), dalla forma del 30/12/2026, le colonne sono Scattata, Fornitore,
+//      Bolla, Che cosa, Fase, Stato e la freccia; la riga si apre al clic e sotto ha gli
+//      articoli, «Mandata da», gli ordini e «Apri la foto»; un secondo clic la chiude; l'ordinamento scelto
 //      resta aprendo una riga; la foto si apre nel visore;
 //   6  la bolla chiesta da un collegamento (`?bolla=`) fuori dagli ultimi 7
 //      giorni apre il filtro su «Tutte», in evidenza;
@@ -327,15 +327,15 @@ module.exports = {
     await vai(P, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
     await legamiLetti(p);
     const teste = await p.$$eval('.mg-tabella thead th', x => x.map(th => th.textContent.replace(/[↕↑↓]/g, '').trim())).catch(() => []);
-    registro.controlla('colonne: Scattata, Fornitore, N. bolla, Da, Fase, Righe, Stato, Ordini aperti del fornitore',
-      teste.join('|') === 'Scattata|Fornitore|N. bolla|Da|Fase|Righe|Stato|Ordini aperti del fornitore', teste.join('|'));
+    registro.controlla('colonne: Scattata, Fornitore, Bolla, Che cosa, Fase, Stato e la freccia',
+      teste.join('|') === 'Scattata|Fornitore|Bolla|Che cosa|Fase|Stato|', teste.join('|'));
     const nPc = await p.$$eval('.mg-tabella tbody tr.mg-tr-bolla, .mg-tabella tbody tr[data-bolla]', x => x.length).catch(() => 0);
     registro.controlla('si apre su «Ultimi 7 giorni»: 4 righe', nPc === 4, String(nPc));
     const cella = async (id, n) => p.$eval(`.mg-tabella tr[data-bolla="${id}"] td:nth-child(${n})`, td => td.textContent.trim()).catch(() => '');
     const gammaPc = [await cella(gamma.ID, 2), await cella(gamma.ID, 3)];
     const zeroPc = [await cella(idDi('bolla-MNG-0'), 2), await cella(idDi('bolla-MNG-0'), 3)];
-    registro.controlla('Fornitore «Gamma Idraulica ›», N. bolla «102»', gammaPc.join('|') === 'Gamma Idraulica ›|102', gammaPc.join('|'));
-    registro.controlla('due carichi: «Beta Edilizia ›, Alfa Laterizi ›» e «105, 100»', zeroPc.join('|') === 'Beta Edilizia ›, Alfa Laterizi ›|105, 100', zeroPc.join('|'));
+    registro.controlla('Fornitore «Gamma Idraulica ›», Bolla «102»', gammaPc.join('|') === 'Gamma Idraulica ›|102', gammaPc.join('|'));
+    registro.controlla('due carichi: «Beta Edilizia ›» e «Alfa Laterizi ›», e «105, 100»', zeroPc.join('|') === 'Beta Edilizia ›Alfa Laterizi ›|105, 100', zeroPc.join('|'));
     for (const sel of ['#mg-cantiere', '#mg-giorno']) {
       const s = await segnoMenu(p, sel);
       registro.controlla(`1536 ${sel}: niente «⌄» di testo, due triangoli di sfondo`, Boolean(s) && s.dopo === 'none' && s.triangoli === 2, JSON.stringify(s));
@@ -343,23 +343,24 @@ module.exports = {
       registro.controlla(`1536 ${sel}: il menù arriva al bordo e la freccia sta dove negli altri menù`,
         Boolean(f) && Math.abs(f.scarto) <= 1 && f.posizione === f.attesa, JSON.stringify(f));
     }
-    await p.click('.mg-ordina[data-chiave="da"]').catch(() => {});
+    await p.click('.mg-ordina[data-chiave="faseTesto"]').catch(() => {});
     await p.click(`.mg-tabella tr[data-bolla="${gamma.ID}"] td:nth-child(4)`).catch(() => {});
     await p.waitForSelector('.mg-tr-dentro', { timeout: 5000 }).catch(() => {});
     const apertoPc = await p.evaluate(id => {
       const d = document.querySelector('.mg-tr-dentro');
       const r = document.querySelector(`.mg-tabella tr[data-bolla="${id}"]`);
       return {
-        dentro: d ? d.innerText.replace(/\s+/g, ' ') : '', sotto: Boolean(d && r && r.nextElementSibling === d), espansa: r ? r.getAttribute('aria-expanded') : '',
+        mandata: d ? (d.querySelector('.mg-bol-mandata') || {}).textContent : '',
+        dentro: d ? d.innerText.replace(/\s+/g, ' ') : '', sotto: Boolean(d && r && r.nextElementSibling === d), espansa: r ? r.querySelector('.mg-apri').getAttribute('aria-expanded') : '',
         ordinata: document.querySelector('.mg-tabella th[aria-sort]')?.textContent.replace(/[↕↑↓]/g, '').trim(),
       };
     }, gamma.ID);
     registro.controlla('il clic apre la riga: sotto, «Tubo multistrato 20 mm» e «Apri la foto»',
-      apertoPc.sotto && apertoPc.espansa === 'true' && /Tubo multistrato 20 mm/.test(apertoPc.dentro) && /Apri la foto/.test(apertoPc.dentro), JSON.stringify(apertoPc));
-    registro.controlla('aprendo la riga l\'ordinamento scelto («Da») resta', apertoPc.ordinata === 'Da', String(apertoPc.ordinata));
+      apertoPc.sotto && apertoPc.espansa === 'true' && /Tubo multistrato 20 mm/.test(apertoPc.dentro) && /Apri la foto/.test(apertoPc.dentro) && apertoPc.mandata === 'Mandata da Operaio Uno', JSON.stringify(apertoPc));
+    registro.controlla('aprendo la riga l\'ordinamento scelto («Fase») resta', apertoPc.ordinata === 'Fase', String(apertoPc.ordinata));
     // La riga aperta resta in colonna: ogni cella sotto la sua testata (schermate del 16/12/2026).
     const colonne = await p.evaluate(id => {
-      const th = [...document.querySelectorAll('.mg-tabella thead th')].map(c => Math.round(c.getBoundingClientRect().left));
+      const th = [...document.querySelectorAll('.mg-tabella > thead th')].map(c => Math.round(c.getBoundingClientRect().left));
       const td = [...document.querySelectorAll(`.mg-tabella tr[data-bolla="${id}"] > td`)].map(c => Math.round(c.getBoundingClientRect().left));
       const r = document.querySelector(`.mg-tabella tr[data-bolla="${id}"]`);
       return { th, td, prima: r ? getComputedStyle(r, '::before').content : '' };
@@ -457,14 +458,15 @@ module.exports = {
     registro.controlla('390 in scuro, «Bolla del …» nell\'ordine aperto: ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(c390o), JSON.stringify(c390o).slice(0, 300));
     await vai(P, '#/magazzino/MNG/bolle', '#mg-corpo .mg-scheda');
     await legamiLetti(p);
-    const chiaroPc = await contrastiLink(p);
-    registro.controlla('1536 in chiaro il colore di «Ordine del …» resta app-azione', chiaroPc.length > 0 && chiaroPc.every(x => x.colore === x.azione), JSON.stringify(chiaroPc.slice(0, 2)));
-    await scuro(p);
     await p.click(`.mg-tabella tr[data-bolla="${gamma.ID}"] td:nth-child(4)`).catch(() => {});
+    await p.waitForSelector('.mg-tr-dentro .mg-vai-ordine', { timeout: 5000 }).catch(() => {});
+    const chiaroPc = await contrastiLink(p);
+    registro.controlla('1536 in chiaro il colore di «Ordine del …» nella riga aperta resta app-azione', chiaroPc.length > 0 && chiaroPc.every(x => x.colore === x.azione), JSON.stringify(chiaroPc.slice(0, 2)));
+    await scuro(p);
     await p.waitForSelector('.mg-tr-dentro', { timeout: 5000 }).catch(() => {});
     const scuroPc = await contrastiLink(p);
-    registro.dice('1536 colonna «Ordini aperti del fornitore»', scuroPc.slice(0, 3));
-    registro.controlla('1536 in scuro, «Ordine del …» nella tabella (anche nella riga aperta): ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(scuroPc), JSON.stringify(scuroPc).slice(0, 300));
+    registro.dice('1536 ordini nella riga aperta', scuroPc.slice(0, 3));
+    registro.controlla('1536 in scuro, «Ordine del …» nella riga aperta: ≥ 4,5 su scheda, su tenue e sul suo fondo', leggibili(scuroPc), JSON.stringify(scuroPc).slice(0, 300));
 
     // --- 10 La freccia delle righe che si aprono, al telefono (punto 4) ------------------------------
     registro.titolo('10 Al telefono le righe che si aprono hanno la freccia dell\'app «›», girata quando la riga è aperta');

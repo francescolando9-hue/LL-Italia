@@ -190,12 +190,14 @@ module.exports = {
     registro.titolo('3 Bolle di MNG: stati in parole da cantiere (P9)');
     await vai(F, '#/magazzino/MNG/bolle', '.mg-tabella tbody tr');
     const nBolle = await conta(f, '.mg-tabella tbody tr');
-    const pill = await parole(f, '.mg-tabella .mg-pillola');
+    // Da PC, dal 30/12/2026, «Registrata» non ha la pillola: la parola resta nella cella, nascosta alla vista.
+    const pill = await f.$$eval('.mg-tabella td.mg-bol-stato', x => x.map(td => td.textContent.trim()));
     const conteggio = pill.reduce((m, p) => ({ ...m, [p]: (m[p] || 0) + 1 }), {});
-    registro.dice('pillole', JSON.stringify(conteggio));
+    registro.dice('stati', JSON.stringify(conteggio));
     registro.controlla('5 righe', nBolle === 5, String(nBolle));
     registro.controlla('2 Arrivata, 1 In lavorazione, 1 Registrata, 1 Scartata',
       conteggio.Arrivata === 2 && conteggio['In lavorazione'] === 1 && conteggio.Registrata === 1 && conteggio.Scartata === 1, JSON.stringify(conteggio));
+    registro.controlla('la pillola su quattro, non su «Registrata»', (await conta(f, '.mg-tabella .mg-pillola')) === 4 && (await conta(f, '.mg-tabella .mg-pillola[data-stato="Lavorata"]')) === 0);
     const annullata = await f.evaluate(async () => {
       const m = await import('./modules/magazzino/stati.js');
       const box = document.createElement('div');
@@ -209,11 +211,13 @@ module.exports = {
     registro.controlla('a video mai «Nuova», «Proposta», «Lavorata»', !/\b(Nuova|Proposta|Lavorata)\b/.test(tuttoF));
     const segmento = (await testo(f, '.mg-segmento[aria-current="page"]')).trim();
     registro.controlla('segmento corrente «Bolle»', segmento === 'Bolle', segmento);
-    // Dalla 0.66.7 (proposta 3A) «Da» è la quarta colonna, dopo Fornitore e N. bolla.
-    const daPrima = await parole(f, '.mg-tabella tbody tr td:nth-child(4)');
-    await f.click('.mg-ordina[data-chiave="da"]');
-    const daDopo = await parole(f, '.mg-tabella tbody tr td:nth-child(4)');
-    registro.controlla('toccando «Da» le righe si ordinano per nome', daDopo.join() === [...daDopo].sort((a, b) => a.localeCompare(b, 'it')).join() && daDopo.join() !== daPrima.join(), `${daPrima.join(',')} → ${daDopo.join(',')}`);
+    // Dal 30/12/2026 la colonna «Da» non c'è più: l'ordine dalle intestazioni si prova su «Stato».
+    const statiOra = () => f.$$eval('.mg-tabella td.mg-bol-stato', x => x.map(td => td.textContent.trim()));
+    const primaStati = await statiOra();
+    await f.click('.mg-ordina[data-chiave="statoOrdine"]');
+    const dopoStati = await statiOra();
+    registro.controlla('toccando «Stato» le eccezioni vanno insieme in cima, le registrate in fondo',
+      dopoStati.join('|') === 'Arrivata|Arrivata|In lavorazione|Scartata|Registrata' && dopoStati.join() !== primaStati.join(), `${primaStati.join(',')} → ${dopoStati.join(',')}`);
     await vai(L, '#/magazzino/MNG/bolle', '.mg-righe .mg-riga');
     registro.controlla('al telefono 5 righe, ognuna con la pillola', (await conta(l, '.mg-righe .mg-riga')) === 5 && (await conta(l, '.mg-righe .mg-pillola')) === 5);
 

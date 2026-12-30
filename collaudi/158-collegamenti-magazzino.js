@@ -35,7 +35,7 @@ module.exports = {
     const L = await banco.dispositivo('L', TELEFONO);
     const T = await banco.dispositivo('T', STRETTO);
     const pronte = {
-      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga', ordini: '.mg-legami',
+      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', ordini: '.mg-legami',
     };
     const apri = (t, vista, coda = '') => vai(t, `${M}/${vista}${coda}`, pronte[vista]);
     const inVista = (p, sel) => p.$eval(sel, x => { const r = x.getBoundingClientRect(); return r.top >= -1 && r.top < window.innerHeight - 40; }).catch(() => false);
@@ -214,7 +214,7 @@ module.exports = {
       if (pc) registro.controlla(`${dove}: «Arrivato», dal fornitore`, fermo(r) && await ordine() === suo && (!pc || /ascending/.test(suo)), JSON.stringify({ ...r, ordine: await ordine() }));
       r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro');
       registro.controlla(`${dove}: «Arrivato», dalla bolla`, fermo(r) && await ordine() === suo, JSON.stringify({ ...r, ordine: await ordine() }));
-      r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro .mg-sottoriga', async () => {
+      r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', async () => {
         await p.waitForSelector('.mg-vai-fornitore', { timeout: 8000 }).catch(() => {});
         await p.click('.mg-vai-fornitore');
         await p.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).catch(() => {});

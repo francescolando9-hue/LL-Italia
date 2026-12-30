@@ -318,3 +318,37 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 
 /* Il riquadro ha già il suo anello di fuoco: niente secondo bordo sul campo dentro. */
 .mg-arr-filtri .mg-pf-cerca input:focus-visible { outline: none; }
+
+/* «Bolle» da PC (30/12/2026): la tabella di «Arrivato» (.mg-arrivi) con le sue colonne. */
+.mg-b-quando { width: 192px; }
+.mg-b-fornitore { width: 17%; }
+.mg-b-bolla { width: 13%; }
+.mg-b-fase { width: 14%; }
+.mg-b-stato { width: 168px; }
+.mg-arrivi.mg-bolle-pc > tbody > tr.mg-arr-riga > td { padding-left: 8px; padding-right: 8px; }
+.mg-arrivi.mg-bolle-pc > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+.mg-bol-quando { white-space: nowrap; }
+.mg-bol-testo { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Due fornitori stanno sulla stessa riga: se non ci stanno si accorciano coi puntini. */
+.mg-bol-fornitori { display: flex; justify-content: center; gap: 12px; min-width: 0; white-space: nowrap; }
+.mg-bol-fornitori > * { flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.mg-bol-fornitori > .mg-vai-fornitore { display: block; line-height: 22px; }
+.mg-bol-stato { position: relative; }
+.mg-solo-lettore { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mg-bol-altri {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer; border-radius: 8px;
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--app-bordo-azione);
+}
+.mg-bol-altri[hidden] { display: none; }
+.mg-bol-altri:hover { text-decoration: underline; }
+.mg-bol-altri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+/* La riga aperta: articoli, chi l'ha mandata, ordini e foto, in una colonna al centro. */
+.mg-bol-dentro { max-width: 880px; margin: 0 auto; text-align: center; font-size: 15px; }
+.mg-bol-riga { margin: 0; padding: 10px 0 0; }
+.mg-bol-mandata { color: var(--app-testo-2); }
+.mg-bol-titolo { margin: 0; padding: 10px 0 0; font-weight: 600; color: var(--app-testo-2); }
+.mg-bol-vie { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; row-gap: 8px; }
+.mg-bol-dentro .mg-foto-riga { display: flex; justify-content: center; background: none; padding: 8px 0 4px; }
+@media (any-pointer: coarse) {
+  .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
+}
