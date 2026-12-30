@@ -114,6 +114,7 @@ export function vistaOrdini(ordini, righe) {
       id: Number(o.ID) || 0,
       numero: testo(o.Title, 40),
       fornitore: testo(o.FornitoreRif && o.FornitoreRif.Title, 120),
+      idFornitore: Number(o.FornitoreRifId) || 0,
       data: giornoRoma(o.DataOrdine),
       // Dalla 0.63.0 (vista «Per fornitore»): '' se non è indicata o se la
       // lista non ha la colonna.
@@ -136,6 +137,8 @@ export function vistaCarico(r) {
     // escono tutte: cosa mostrare lo decide l'app, perché nella bolla servono tutte.
     natura: testo(r.Natura, 20),
     fornitore: testo(r.FornitoreRif && r.FornitoreRif.Title, 120),
+    // La chiave del fornitore (il suo numero in `Fornitori`), la stessa per ordini e carichi; 0 se manca.
+    idFornitore: Number(r.FornitoreRifId) || 0,
     bolla: testo(r.NumeroBolla, 40),
     // La chiave della bolla in `BolleInArrivo` (dalla 0.63.0): '' se manca.
     idClient: testo(r.IdClient, 80),

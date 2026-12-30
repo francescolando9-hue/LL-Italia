@@ -28,7 +28,7 @@ import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, SENZA_SETTIMANA,
-  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi,
+  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi, bollaHref, ordineHref, fornitoreHtml,
 } from './fornitori.js';
 
 const ROTTA = '#/magazzino';
@@ -189,7 +189,7 @@ function vista(el, sotto, parametri) {
       if (quale === 'fornitori') {
         // Le tre azioni di sempre, insieme: i blocchi si fanno qui.
         const [o, a, b] = await Promise.all(['ordini', 'arrivato', 'bolle'].map(az => chiama(az, { commessa: cod })));
-        if (ancora()) disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod);
+        if (ancora()) disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod, parametri);
         return;
       }
       const dati = await chiama(quale, { commessa: cod });
@@ -286,7 +286,7 @@ export const FRASI_LEGAMI = {
   inLetturaBolle: 'Sto cercando le bolle…',
   nonLetti: 'L\'ordine non si può cercare adesso: riprova riaprendo la pagina.',
   senzaCarichi: 'Questa bolla non ha ancora righe in magazzino: l\'ordine si vede quando è stata lavorata.',
-  da: f => `Da ${f}`,
+  da: 'Da',
   ordini: f => `Ordini aperti con ${f}`,
   nessunOrdine: f => `Nessun ordine aperto con ${f}.`,
   vaiOrdine: o => `Ordine del ${dataIt(o.data) || '—'}${o.numero ? ` · n. ${o.numero}` : ''}`,
@@ -294,8 +294,6 @@ export const FRASI_LEGAMI = {
   nessunaBolla: 'Nessuna bolla di questo fornitore fra quelle del cantiere.',
   vaiBolla: b => `Bolla del ${dataOraIt(b.scattata)}`,
 };
-const ordineHref = (commessa, o) => `${ROTTA}/${encodeURIComponent(commessa)}/ordini?ordine=${o.id}`;
-const bollaHref = (commessa, b) => `${ROTTA}/${encodeURIComponent(commessa)}/bolle?bolla=${b.id}`;
 const vaiA = (href, testo, classe) => `<a class="mg-riga mg-vai ${classe}" href="${href}"><span class="mg-corpo-riga"><span>${e(testo)}</span></span><span class="mg-va" aria-hidden="true">›</span></a>`;
 
 // Il dettaglio di una bolla: da chi, cosa ha portato, gli ordini aperti con quel
@@ -306,7 +304,7 @@ function dettaglioBolla(b, leg, commessa) {
   const x = leg.perBolla.get(b.id);
   if (!x || !x.carichi.length) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.senzaCarichi)}</p>`;
   const chi = x.fornitori.join(', ') || SENZA_NOME;
-  return `<div class="mg-sottoriga mg-bolla-da"><b>${e(FRASI_LEGAMI.da(chi))}</b></div>
+  return `<div class="mg-sottoriga mg-bolla-da"><b>${e(FRASI_LEGAMI.da)} ${x.fornitori.length ? x.fornitori.map((f, i) => fornitoreHtml(commessa, f, x.idFornitori[i])).join(', ') : e(SENZA_NOME)}</b></div>
     ${x.carichi.map(c => `<div class="mg-sottoriga"><span>${e(c.articolo || '—')}</span><span class="mg-sec">${e(quantita(c.quantita))} ${e(c.unita)}</span></div>`).join('')}
     <div class="mg-legami" data-legami-bolla="${b.id}">${x.ordini.length
       ? `<div class="mg-legami-titolo">${e(FRASI_LEGAMI.ordini(chi))}</div>${x.ordini.map(o => vaiA(ordineHref(commessa, o), FRASI_LEGAMI.vaiOrdine(o), 'mg-vai-ordine')).join('')}`
@@ -463,7 +461,8 @@ function disegnaBolle(corpo, dati, pc, parametri) {
   const cellaFornitore = b => {
     if (leg === undefined) return '<span class="mg-sec">…</span>';
     if (leg === null) return '<span class="mg-sec">—</span>';
-    return b.fornitoreTesto ? e(b.fornitoreTesto) : `<span class="mg-non-letto">${e(FRASI_BOLLE.nonLetto)}</span>`;
+    const x = leg.perBolla.get(b.id);
+    return b.fornitoreTesto ? x.fornitori.map((f, i) => fornitoreHtml(commessa, senzaForma(f), x.idFornitori[i])).join(', ') : `<span class="mg-non-letto">${e(FRASI_BOLLE.nonLetto)}</span>`;
   };
   const rigaPc = b => {
     const su = b.id === aperta;
@@ -589,9 +588,12 @@ function tabella(corpo, dati, righe, colonne, iniziale, riga, cosa, tieni = fals
 // Porta in vista la bolla chiesta, appena è disegnata.
 function evidenzia(corpo, id) {
   if (!id) return;
+  inVista(() => corpo.querySelector(`[data-bolla="${id}"]`), 'center');
+}
+function inVista(quale, block) {
   setTimeout(() => {
-    const r = corpo.querySelector(`[data-bolla="${id}"]`);
-    if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center' });
+    const r = quale();
+    if (r && r.scrollIntoView) r.scrollIntoView({ block });
   }, 0);
 }
 
@@ -605,14 +607,17 @@ export const FRASI_FORNITORI = {
   filtro: 'Consegna prevista',
   senzaData: 'Senza data',
 };
-function disegnaFornitori(corpo, risposte, pc, commessa) {
+function disegnaFornitori(corpo, risposte, pc, commessa, parametri) {
   const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: risposte.bolle.bolle || [] });
   if (blocchi.length === 0) {
     corpo.innerHTML = vuotoNeutro(FRASI_FORNITORI.vuoto);
     return;
   }
   const settimane = settimaneDi(blocchi);
-  const stato = { cerca: '', settimana: '', aperti: new Set() };
+  // Il fornitore chiesto da un collegamento (`?fornitore=<numero in Fornitori>`) si apre e si porta in vista.
+  const chiesto = Number(parametri && parametri.get && parametri.get('fornitore')) || 0;
+  const suo = chiesto ? blocchi.find(b => b.ids.includes(chiesto)) : null;
+  const stato = { cerca: '', settimana: '', aperti: new Set(suo ? [suo.nome] : []) };
   const letti = Object.values(risposte).map(r => r.letto).filter(Boolean).sort();
   const ora = oraIt(letti[0]);
   const troncato = Object.values(risposte).some(r => r.troncato);
@@ -642,6 +647,7 @@ function disegnaFornitori(corpo, risposte, pc, commessa) {
   const sel = corpo.querySelector('#mg-pf-settimana');
   if (sel) sel.addEventListener('change', ev => { stato.settimana = ev.target.value; disegna(); });
   disegna();
+  if (suo) inVista(() => posto.querySelector('.mg-pf-blocco[open]'), 'start');
 }
 
 function vuotoNeutro(frase) {
@@ -695,7 +701,7 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
         <section class="mg-scheda"><div class="mg-righe">${ordini.map(x => `<button type="button" class="mg-riga mg-riga-ordine${x.id === o.id ? ' mg-aperta' : ''}" data-ordine="${x.id}"${x.id === o.id ? ' aria-current="true"' : ''}>
           <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va" aria-hidden="true">›</span></button>`).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>
         <section class="mg-scheda" aria-labelledby="mg-ordine-titolo"><div class="mg-pad"><div class="mg-etic">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · ${e(o.numero)}` : ''}</div>
-          <h2 id="mg-ordine-titolo" class="mg-titolo-ordine">${o.fornitore ? e(o.fornitore) : 'Fornitore non indicato'}</h2></div>
+          <h2 id="mg-ordine-titolo" class="mg-titolo-ordine">${o.fornitore ? fornitoreHtml(commessa, o.fornitore, o.idFornitore) : 'Fornitore non indicato'}</h2></div>
           ${o.righe.length ? `<div class="mg-tabella-scorre">${tabellaOrdine(o)}</div>` : '<p class="mg-pad mg-sec">Quest\'ordine non ha righe.</p>'}
           <div class="mg-pad mg-legami-pc">${bolleDellOrdine(o, leg, commessa)}</div></section>
       </div>`;
@@ -718,6 +724,8 @@ function disegnaOrdini(corpo, dati, pc, parametri) {
     }));
   };
   disegna();
+  // Al telefono l'ordine chiesto può stare in fondo all'elenco; da PC il suo dettaglio è già in cima.
+  if (!pc && chiesto && aperto === chiesto) inVista(() => corpo.querySelector(`[data-ordine="${chiesto}"]`), 'start');
   return nuovi => { leg = nuovi; disegna(); };
 }
 
@@ -784,7 +792,7 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
     }
     posto.innerHTML = `<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
-        <span class="mg-sec">${e([c.fornitore, c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
+        <span class="mg-sec mg-chi">${[c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : '', e(c.faseTesto)].filter(Boolean).join(' · ')}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return serve;
   }
@@ -799,7 +807,7 @@ function disegnaArrivato(corpo, dati, pc, commessa) {
   ];
   tabella(posto, dati, carichi, colonne, { chiave: 'arrivato', verso: 'giu' }, c => `<tr data-carico="${c.id}">
     <td>${e(dataIt(c.arrivato))}</td><td><b>${vuoto(c.articolo)}</b>${daConfermare(c)}</td><td class="mg-num mg-q">${e(quantita(c.quantita))}</td>
-    <td class="mg-sec">${e(c.unita)}</td><td>${vuoto(c.fornitore)}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi');
+    <td class="mg-sec">${e(c.unita)}</td><td>${c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : vuoto('')}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi');
   return serve;
 }
 

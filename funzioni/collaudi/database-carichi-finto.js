@@ -20,16 +20,20 @@ const errore = (number, messaggio) => Object.assign(new Error(messaggio), { numb
 // fornitore per chiave (qui una chiave finta, non una partita IVA), fase per nome.
 export function daListaADatabase(carichi, { primaDelDatabase = true } = {}) {
   const fornitori = new Map();
+  const numeri = new Map(); // il numero nella lista `Fornitori`, che diventa `IdLista`
   const righe = carichi.map(r => {
     const nome = r.FornitoreRif ? r.FornitoreRif.Title : null;
-    if (nome !== null && !fornitori.has(nome)) fornitori.set(nome, `CHIAVE-${fornitori.size + 1}`);
+    if (nome !== null && !fornitori.has(nome)) {
+      fornitori.set(nome, `CHIAVE-${fornitori.size + 1}`);
+      numeri.set(nome, r.FornitoreRifId ?? null);
+    }
     return {
       Id: r.ID, Articolo: r.Title, NumeroBolla: r.NumeroBolla, DataConsegna: giornoRoma(r.DataConsegna), Quantita: r.Quantita, UnitaMisura: r.UnitaMisura,
       Natura: r.Natura === undefined ? 'Materiale' : r.Natura, Commessa: r.Commessa, Fase: r.Fase ? r.Fase.Title : null, Fornitore: nome === null ? 'CHIAVE-SENZA-RIGA' : fornitori.get(nome),
       IdOrdine: r.IdOrdine ?? null, IdClient: r.IdClient ?? null, StatoAttribuzione: r.StatoAttribuzione, PrimaDelDatabase: primaDelDatabase,
     };
   });
-  return { righe, fornitori: [...fornitori].map(([Nome, PartitaIva], i) => ({ PartitaIva, Nome, IdLista: i + 1 })) };
+  return { righe, fornitori: [...fornitori].map(([Nome, PartitaIva]) => ({ PartitaIva, Nome, IdLista: numeri.get(Nome) })) };
 }
 
 export function creaDatabaseCarichiFinto({ righe = [], fornitori = [], guasto = null, senzaColonna = '' } = {}) {

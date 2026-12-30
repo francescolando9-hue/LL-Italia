@@ -170,6 +170,23 @@ th.mg-attiva .mg-freccia { color: var(--app-testo); }
 .mg-corpo-riga > .mg-num-bolla > a ~ span { flex-basis: 100%; padding-top: 0; }
 td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
 
+/* Il fornitore (Arrivato, Bolle, Ordini) e l'ordine (Per fornitore) come collegamenti: alti 44, 56 al
+   tocco (core/ui.css). Lo spazio sopra e sotto il testo si toglie coi margini negativi, uguali: la riga
+   non cresce, e un nome su due righe non finisce sopra il testo vicino. Al telefono, in «Arrivato» (sotto
+   c'è la bolla) e nella bolla aperta (sopra c'è la sua riga) cresce: fra due comandi restano 8 px. */
+.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine {
+  display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 11px 0; margin: -11px 0; color: var(--blu); font-weight: 600; text-decoration: none;
+}
+.mg-pf-ordine-testa > .mg-vai-ordine { align-self: flex-start; }
+:is(.mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine):is(:hover, :focus-visible) { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .mg-vai-fornitore, .mg-pf-ordine-testa > .mg-vai-ordine { padding: 17px 0; margin: -17px 0; }
+  .mg-bolla-da .mg-vai-fornitore { margin: -6px 0 -17px; }
+  .mg-corpo-riga > .mg-chi > .mg-vai-fornitore { margin: -14px 0 0; }
+  .mg-chi:has(> .mg-vai-fornitore) + .mg-num-bolla { margin-top: 6px; }
+  .mg-vai-fornitore + .mg-vai-fornitore { margin-left: 4px; }
+}
+
 /* C16: stati vuoti neutri */
 .mg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
 .mg-tondo { width: 56px; height: 56px; border-radius: 50%; background: var(--app-tenue); display: grid; place-items: center; font-size: 24px; }

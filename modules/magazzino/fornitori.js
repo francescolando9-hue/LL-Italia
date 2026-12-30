@@ -23,6 +23,14 @@ import { pillolaStato } from './stati.js';
 import { timestampDispositivo } from '../../core/orario.js';
 
 const e = scappaHtml;
+// Gli indirizzi dentro il Magazzino, sempre per chiave: il numero di riga della bolla, dell'ordine
+// e del fornitore. Il fornitore senza numero (le funzioni di prima, un ordine senza anagrafica)
+// resta testo: per nome non si collega.
+const via = (commessa, vista, chiave, id) => `#/magazzino/${encodeURIComponent(commessa)}/${vista}?${chiave}=${id}`;
+export const bollaHref = (commessa, b) => via(commessa, 'bolle', 'bolla', b.id);
+export const ordineHref = (commessa, o) => via(commessa, 'ordini', 'ordine', o.id);
+export const fornitoreHtml = (commessa, nome, id) => (id
+  ? `<a class="mg-vai-fornitore" href="${via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)} ›</a>` : e(nome));
 export const SENZA_FORNITORE = 'Fornitore non indicato';
 export const SENZA_SETTIMANA = 'senza';
 const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
@@ -103,11 +111,12 @@ export function etichettaSettimana(lunedi) {
 // fornitore, in ordine di nome; quello senza nome in fondo.
 export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   const blocchi = new Map();
-  const blocco = nome => {
+  const blocco = (nome, id) => {
     const chiave = chiaveTesto(nome) || '';
     if (!blocchi.has(chiave)) {
-      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), materiali: new Map(), prestazioni: 0, ordini: [], bolle: new Map() });
+      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), ids: new Set(), materiali: new Map(), prestazioni: 0, ordini: [], bolle: new Map() });
     }
+    if (id) blocchi.get(chiave).ids.add(id);
     return blocchi.get(chiave);
   };
   const perIdClient = perChiave(bolle);
@@ -126,7 +135,7 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     }
   };
   for (const c of carichi) {
-    const b = blocco(c.fornitore);
+    const b = blocco(c.fornitore, c.idFornitore);
     // Una prestazione non è un materiale arrivato, ma la sua bolla resta fra quelle del fornitore.
     if (eMateriale(c)) contaMateriale(b, c);
     else b.prestazioni += 1;
@@ -140,11 +149,12 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     }
   }
   for (const o of ordini) {
-    blocco(o.fornitore).ordini.push({ ...o, settimana: lunediDi(o.consegnaPrevista) || SENZA_SETTIMANA });
+    blocco(o.fornitore, o.idFornitore).ordini.push({ ...o, settimana: lunediDi(o.consegnaPrevista) || SENZA_SETTIMANA });
   }
   return [...blocchi.values()].map(b => ({
     nome: b.nome,
     senzaNome: b.senzaNome,
+    ids: [...b.ids],
     materiali: [...b.materiali.values()].sort((x, y) => x.articolo.localeCompare(y.articolo, 'it', { numeric: true })),
     // Deciso qui, su tutti i carichi: con una ricerca i materiali in vista possono essere zero.
     soloPrestazioni: b.materiali.size === 0 && b.prestazioni > 0,
@@ -159,7 +169,8 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
 // fornitore), e i carichi hanno il fornitore. Gli ordini aperti si legano alla
 // bolla per fornitore: sono «gli ordini aperti con quel fornitore», non per forza
 // quelli che la bolla ha consegnato. Niente letture nuove: le stesse tre azioni.
-//   perBolla:  id della bolla → { fornitori, carichi, ordini }
+//   perBolla:  id della bolla → { fornitori, idFornitori, carichi, ordini } (idFornitori: la chiave
+//              di ogni nome di `fornitori`, allo stesso posto; 0 se manca)
 //   perOrdine: id dell'ordine → le bolle del suo fornitore, dalla più recente
 export function legami({ ordini = [], carichi = [], bolle = [] }) {
   const ordiniDi = new Map();
@@ -175,11 +186,16 @@ export function legami({ ordini = [], carichi = [], bolle = [] }) {
   for (const c of carichi) {
     const b = c.idClient ? perIdClient.get(c.idClient) : null;
     if (!b) continue;
-    if (!perBolla.has(b.id)) perBolla.set(b.id, { fornitori: [], carichi: [], ordini: [] });
+    if (!perBolla.has(b.id)) perBolla.set(b.id, { fornitori: [], idFornitori: [], carichi: [], ordini: [] });
     const x = perBolla.get(b.id);
     x.carichi.push(c);
     const nome = String(c.fornitore || '').trim();
-    if (nome && !x.fornitori.some(f => chiaveTesto(f) === chiaveTesto(nome))) x.fornitori.push(nome);
+    if (!nome) continue;
+    const posto = x.fornitori.findIndex(f => chiaveTesto(f) === chiaveTesto(nome));
+    if (posto === -1) {
+      x.fornitori.push(nome);
+      x.idFornitori.push(c.idFornitore || 0);
+    } else if (!x.idFornitori[posto]) x.idFornitori[posto] = c.idFornitore || 0;
   }
   for (const [id, x] of perBolla) {
     const bolla = bolle.find(b => b.id === id);
@@ -294,7 +310,7 @@ export function inRitardo(o, oggi = timestampDispositivo().slice(0, 10)) {
     && o.righe.some(r => typeof r.manca === 'number' && r.manca > 0);
 }
 
-function ordini(b, pc) {
+function ordini(b, pc, commessa) {
   if (b.ordini.length === 0) return '<p class="mg-pf-niente">Nessun ordine aperto con questo fornitore.</p>';
   const gruppi = [];
   for (const o of b.ordini) {
@@ -304,7 +320,7 @@ function ordini(b, pc) {
   }
   return gruppi.map(g => `<div class="mg-gruppo-testa mg-pf-settimana" data-settimana="${e(g.settimana)}">${e(etichettaSettimana(g.settimana))}</div>
     ${g.ordini.map(o => `<div class="mg-pf-ordine" data-ordine="${o.id}">
-      <div class="mg-pf-ordine-testa"><span class="mg-tit">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''}</span>
+      <div class="mg-pf-ordine-testa"><a class="mg-tit mg-vai-ordine" href="${ordineHref(commessa, o)}">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''} ›</a>
         <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}${inRitardo(o) ? ' <span class="mg-in-ritardo">In ritardo</span>' : ''}</span></div>
       <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
 }
@@ -318,7 +334,7 @@ function bolle(b, commessa, troncate) {
     <div class="mg-righe">${b.bolle.map(x => {
       const titolo = `${x.numero ? `Bolla ${e(numeroDi(x.numero))}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
       if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">${e(perche(x))}</span></span></div>`;
-      return `<a class="mg-riga mg-pf-bolla" href="#/magazzino/${encodeURIComponent(commessa)}/bolle?bolla=${x.bolla.id}" data-bolla="${x.bolla.id}">
+      return `<a class="mg-riga mg-pf-bolla" href="${bollaHref(commessa, x.bolla)}" data-bolla="${x.bolla.id}">
         <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('')}</div></details>`;
 }
@@ -330,7 +346,7 @@ export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = fa
       <span class="mg-va mg-va-apri mg-pf-freccia" aria-hidden="true">›</span></summary>
     <div class="mg-pf-dentro">
       <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b, pc)}</section>
-      <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc)}</section>
+      <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc, commessa)}</section>
     </div>
     ${bolle(b, commessa, bolleTroncate)}
   </details>`).join('');

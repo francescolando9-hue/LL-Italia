@@ -215,7 +215,7 @@ module.exports = {
         return d ? { testo: d.innerText.replace(/\s+/g, ' '), ordini: [...d.querySelectorAll('.mg-vai-ordine')].map(a => a.getAttribute('href')), alto: Math.round(d.querySelector('.mg-vai-ordine')?.getBoundingClientRect().height || 0) } : null;
       });
       registro.controlla('la bolla aperta dice da chi e cosa, e due ordini aperti da toccare (alti ≥ 56)',
-        dentro && /Da (Alfa Laterizi srl, Beta Edilizia srl|Beta Edilizia srl, Alfa Laterizi srl)/.test(dentro.testo) && dentro.ordini.length === 2 && dentro.alto >= 56 && dentro.ordini.every(h => /#\/magazzino\/CED\/ordini\?ordine=\d+$/.test(h)), JSON.stringify(dentro));
+        dentro && /Da (Alfa Laterizi srl ›, Beta Edilizia srl ›|Beta Edilizia srl ›, Alfa Laterizi srl ›)/.test(dentro.testo) && dentro.ordini.length === 2 && dentro.alto >= 56 && dentro.ordini.every(h => /#\/magazzino\/CED\/ordini\?ordine=\d+$/.test(h)), JSON.stringify(dentro));
       const versoOrdine = dentro && dentro.ordini[0];
       await t.click('.mg-bolla-dentro .mg-vai-ordine');
       await t.waitForSelector('.mg-riga-ordine[aria-expanded="true"]', { timeout: 15000 }).catch(() => {});

@@ -10,6 +10,10 @@
 //   Delta    n. 88   senza Natura, con una chiave che fra le bolle non c'è
 //   Epsilon  n. 300  sola Prestazione
 // SNZ2.2: un trasporto solo.
+// Ogni fornitore ha il suo numero (`FornitoreRifId`), tranne Delta: i collegamenti (collaudo 158)
+// vanno per numero, e senza numero il nome resta testo.
+// Ordini di MNG: 601 Gamma, il più vecchio e quindi l'ultimo dell'elenco; 602 Alfa; 603 Beta, evaso;
+// 604 senza fornitore; 610–617 Omega, per avere un elenco lungo.
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -36,11 +40,22 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
     RigheGenerate: 2, Created: scatto, FileRef: `/sites/prova/BolleInArrivo/${IdClient}.jpg`, File: { Length: '11173' }, ...altro,
   });
   const carico = (ID, Title, Natura, fornitore, NumeroBolla, IdClient, giorno, Quantita, UnitaMisura, altro = {}) => ({
-    ID, Title, Natura, FornitoreRif: { Title: fornitore }, NumeroBolla, IdClient, DataConsegna: `${giorno}T11:00:00Z`, Quantita, UnitaMisura, Commessa: 'MNG',
+    ID, Title, Natura, FornitoreRif: { Title: fornitore }, FornitoreRifId: numeroDi(fornitore), NumeroBolla, IdClient, DataConsegna: `${giorno}T11:00:00Z`, Quantita, UnitaMisura, Commessa: 'MNG',
     Fase: { Title: 'Murature' }, StatoAttribuzione: 'Automatico', ...altro,
   });
+  const NUMERI = { Alfa: 41, Beta: 42, Gamma: 43, Epsilon: 45, Omega: 46 };
+  const numeroDi = nome => NUMERI[String(nome || '').split(' ')[0]] || null;
+  const ordine = (ID, giorno, fornitore, altro = {}) => ({
+    ID, Title: `ORD${giorno.replace(/-/g, '')}01`, Commessa: 'MNG', DataOrdine: `${giorno}T12:00:00Z`, ConsegnaPrevista: null, Stato: 'Pending',
+    FornitoreRif: fornitore ? { Title: fornitore } : null, FornitoreRifId: numeroDi(fornitore), Created: `${giorno}T12:00:00Z`, ...altro,
+  });
+  const Ordini = [
+    ordine(601, '2026-11-02', 'Gamma Idraulica srl'), ordine(602, '2026-11-20', 'Alfa Laterizi srl'), ordine(603, '2026-11-21', 'Beta Edilizia srl', { Stato: 'Evaso' }),
+    ordine(604, '2026-11-03', ''), ...Array.from({ length: 8 }, (_, i) => ordine(610 + i, `2026-11-${10 + i}`, 'Omega Ferramenta srl')),
+  ];
   const dati = {
-    Ordini: [], OrdiniRighe: [],
+    Ordini,
+    OrdiniRighe: Ordini.flatMap(o => [1, 2].map(n => ({ ID: o.ID * 10 + n, OrdineId: o.ID, Title: `Voce ${n} dell'ordine ${o.ID}`, Quantita: 10 * n, UnitaMisura: 'pz', QuantitaConsegnata: n === 1 ? 4 : null }))),
     BolleInArrivo: [
       foto(501, 'foto-alfa', '2026-12-08T09:14:00+01:00'),
       foto(502, 'foto-beta-1', '2026-12-05T10:00:00+01:00'),
@@ -98,6 +113,8 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
       const altri = Array.from({ length: stato.mancanti }, (_, i) => ({ ...taglio, id: 900 + i, idClient: `foto-beta-persa-${i}` }));
       return { ...r, corpo: { ...r.corpo, carichi: [...r.corpo.carichi, ...altri] } };
     }
+    // Le funzioni di prima non mandano la chiave del fornitore.
+    if (stato.senzaChiave && r.corpo) for (const x of [...(r.corpo.carichi || []), ...(r.corpo.ordini || [])]) delete x.idFornitore;
     // Un elenco tagliato: la bolla più vecchia fra quelle che servono resta fuori.
     if (d && d.azione === 'bolle' && stato.bolle === 'troncate') return { ...r, corpo: { ...r.corpo, troncato: true } };
     return r;

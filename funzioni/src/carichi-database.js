@@ -32,7 +32,7 @@ const guasto = (messaggio, casoDatabase) => Object.assign(new Error(messaggio), 
 // `s` dà sempre almeno una riga; quello sul fornitore non fa sparire un carico. A parità di
 // giorno l'ordine è quello del numero, come dalla lista.
 export const SELECT_CARICHI = `WITH ultimi AS (
-  SELECT TOP (${MASSIMI.carichi + 1}) c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore,
+  SELECT TOP (${MASSIMI.carichi + 1}) c.Id AS ID, c.Articolo AS Title, CONVERT(char(10), c.DataConsegna, 23) AS DataConsegna, f.Nome AS NomeFornitore, f.IdLista AS IdFornitore,
     c.NumeroBolla, c.Quantita, c.UnitaMisura, c.Natura, c.Commessa, c.Fase, c.StatoAttribuzione, c.IdClient
   FROM magazzino.Carichi AS c LEFT JOIN gruppo.Fornitori AS f ON f.PartitaIva = c.Fornitore
   WHERE c.Commessa = @commessa ORDER BY c.DataConsegna DESC, c.Id
@@ -45,6 +45,8 @@ const comeLista = r => ({
   Title: r.Title,
   DataConsegna: r.DataConsegna,
   FornitoreRif: { Title: r.NomeFornitore },
+  // Il numero del fornitore nella lista `Fornitori`: lo stesso che gli ordini hanno in `FornitoreRifId`.
+  FornitoreRifId: r.IdFornitore,
   NumeroBolla: r.NumeroBolla,
   Quantita: r.Quantita,
   UnitaMisura: r.UnitaMisura,

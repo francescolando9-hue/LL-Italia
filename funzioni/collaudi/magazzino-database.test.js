@@ -23,6 +23,8 @@
 //     D2 solo righe nate nel database, copia non fatta → lo stesso errore;
 //     D3 copia fatta e commessa senza carichi → 200 con 0 righe;
 //     D4 il database risponde senza nessuna riga → 502 `carichi_non_copiati`.
+//   L. La chiave del fornitore (`idFornitore`, il numero in `Fornitori`) è la stessa per ordini e
+//      carichi, dalla lista e dal database; 0 se manca.
 //   E. Guasti, tutti 502 con lista `carichi`, senza righe, e la lista `Carichi` mai letta al posto
 //      del database: server o database non impostati → `archivio_non_configurato`; accesso o
 //      SELECT negati (ELOGIN, 229, 916) → `lettura_negata`; tabella assente (208) →
@@ -50,7 +52,7 @@ import { creaDatabaseCarichiFinto, daListaADatabase } from './database-carichi-f
 
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const OROLOGIO = Date.UTC(2026, 11, 10, 9, 0, 0);
-const CAMPI_OGGI = ['id', 'arrivato', 'articolo', 'quantita', 'unita', 'natura', 'fornitore', 'bolla', 'idClient', 'fase', 'daConfermare'];
+const CAMPI_OGGI = ['id', 'arrivato', 'articolo', 'quantita', 'unita', 'natura', 'fornitore', 'idFornitore', 'bolla', 'idClient', 'fase', 'daConfermare'];
 
 // Un dispositivo registrato, una volta sola: chi può leggere lo prova magazzino.test.js.
 function nuovoDispositivo() {
@@ -189,6 +191,7 @@ test('B2: i casi scomodi escono uguali', async () => {
 test('B3: il fornitore che non si trova non fa sparire il carico', async () => {
   const dati = datiInventati({ commesse: ['MNG'] });
   dati.Carichi[2].FornitoreRif = null;
+  dati.Carichi[2].FornitoreRifId = null;
   const l = await arrivato(ambiente({ dati }));
   const d = await arrivato(ambiente({ archivio: 'database', dati }));
   assert.equal(d.corpo.carichi.length, 6);
@@ -312,6 +315,30 @@ test('G: una SELECT sola, senza scritture, con la commessa come parametro', asyn
   assert.ok(!testo.includes('MNG'));
   assert.ok(!/\b(INSERT|UPDATE|DELETE|MERGE|EXEC)\b/i.test(testo));
   assert.deepEqual([...new Set([...testo.matchAll(/\b(magazzino|gruppo)\.\w+/g)].map(m => m[0]))].sort(), ['gruppo.Fornitori', 'magazzino.Carichi']);
+});
+
+test('L: la chiave del fornitore è la stessa per ordini e carichi, dalla lista e dal database', async () => {
+  const dati = datiInventati({ commesse: ['MNG'] });
+  dati.Carichi[5].FornitoreRif = { Title: 'Fornitore nato nel database' };
+  dati.Carichi[5].FornitoreRifId = null;
+  dati.Ordini[1].FornitoreRif = null;
+  dati.Ordini[1].FornitoreRifId = null;
+  for (const archivio of ['lista', 'database']) {
+    const env = ambiente({ archivio, dati });
+    const { carichi } = (await arrivato(env)).corpo;
+    const { ordini } = (await env.chiedi('ordini', { commessa: 'MNG' })).corpo;
+    const attesi = new Map(dati.Carichi.map(r => [r.ID, r.FornitoreRifId || 0]));
+    assert.equal(carichi.length, 6);
+    for (const c of carichi) assert.equal(c.idFornitore, attesi.get(c.id), `${archivio} carico ${c.id}`);
+    assert.equal(carichi.find(c => c.fornitore === 'Fornitore nato nel database').idFornitore, 0);
+    assert.equal(ordini.find(o => o.id === dati.Ordini[1].ID).idFornitore, 0, 'ordine senza anagrafica');
+    // Stesso nome, stesso numero: è ciò che porta dall'ordine al blocco del fornitore.
+    const alfa = ordini.find(o => o.fornitore === 'Alfa Laterizi srl');
+    assert.ok(alfa.idFornitore > 0);
+    assert.ok(carichi.filter(c => c.fornitore === alfa.fornitore).every(c => c.idFornitore === alfa.idFornitore));
+    const blocchi = raggruppa({ ordini, carichi });
+    assert.deepEqual(blocchi.filter(b => b.ids.includes(alfa.idFornitore)).map(b => b.nome), ['Alfa Laterizi srl'], 'un blocco solo ha quella chiave');
+  }
 });
 
 test('H: la Natura arriva com\'è scritta, e nessuna riga si perde per la strada', async () => {
