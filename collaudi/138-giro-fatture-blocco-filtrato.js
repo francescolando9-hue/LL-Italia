@@ -28,7 +28,7 @@
 //
 // Quarto giro, le note di credito (28/12/2026 16:18), PREVISIONE scritta prima; sul codice di prima rosse le parti 1 e 7:
 // la voce della 43 dice «Nota di credito del …» e le già scadute sono 1, non 2; le fatture nel pannello restano 4.
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro, scriviFiltro } = require('./pagina-giro-fatture');
 const aiuto = require('./aiuto');
 const { ENTRO, PRONTE_DENTRO, PROPOSTE_DENTRO, PRONTE_PROPRIO, VOCI_PRONTE, it, scriviScadenze, chiaviDi } = require('./scadenze-finte');
 
@@ -46,7 +46,7 @@ module.exports = {
       scriviScadenze(x.stato);
       await x.p.reload();
       await x.p.waitForSelector('.gf-fattura', { timeout: 20000 });
-      const scrivi = async (sel, valore) => { await x.p.fill(sel, valore); await attesa(700); };
+      const scrivi = async (sel, valore) => { await scriviFiltro(x.p, sel, valore); await attesa(700); };
       await fai({
         ...x,
         filtri: async () => { await scrivi('#gf-f-fornitore', 'bianchi'); await scrivi('#gf-f-scadenza', ENTRO); },
@@ -159,7 +159,7 @@ module.exports = {
       await filtri();
       await gruppo('pronte');
       registro.controlla('«entro il»: 4 nel pannello, «1 già scaduta»', (await nelPannello()).length === 4 && (await testo('#gf-pannello-filtro')).includes('1 già scaduta.'), await testo('#gf-pannello-filtro'));
-      await p.selectOption('#gf-f-modo', 'proprio');
+      await scegliFiltro(p, '#gf-f-modo', 'proprio');
       await attesa(700);
       const attese = chiaviDi(stato, PRONTE_PROPRIO);
       registro.controlla('«proprio il»: nel pannello e accese solo le 2 del giorno', stesse(await nelPannello(), attese) && stesse(await accese(), attese), `${(await nelPannello()).length} voci, ${(await accese()).length} accese`);
@@ -169,10 +169,10 @@ module.exports = {
       await p.click('.gf-tutto-blocco');
       await p.click('.gf-tutto-blocco');
       registro.controlla('«tutte» accende solo quelle del giorno', stesse(await accese(), attese), `${(await accese()).length}`);
-      await p.selectOption('#gf-f-modo', 'entro');
+      await scegliFiltro(p, '#gf-f-modo', 'entro');
       await attesa(700);
       registro.controlla('tornando a «entro il» scadute e nota di credito rientrano spente', (await nelPannello()).length === 4 && stesse(await accese(), attese), `${(await nelPannello()).length} voci, ${(await accese()).length} accese`);
-      await p.selectOption('#gf-f-modo', 'proprio');
+      await scegliFiltro(p, '#gf-f-modo', 'proprio');
       await attesa(700);
       await p.click('#gf-conferma-blocco');
       await finoA(() => autorizzazioni().length >= 2);

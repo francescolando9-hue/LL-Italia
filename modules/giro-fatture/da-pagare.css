@@ -1,0 +1,45 @@
+/* «Da pagare» da PC (30/12/2026): un gruppo per società e scadenza, una riga per fornitore.
+   Solo gettoni `--app-*`: il tema scuro segue da sé. Il resto della pagina (tessere, schede al
+   telefono) sta in giro-fatture.css. */
+.dp-pc .dp-elenco, .dp-pc > .dp-piede, .dp-pc > .gf-testa { width: 100%; max-width: 1200px; }
+.dp-pc .dp-elenco { table-layout: fixed; flex: none; font-size: 17px; border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.dp-c-fornitore { width: 38%; }
+.dp-c-fatture { width: 30%; }
+.dp-c-commesse { width: 18%; }
+.dp-c-totale { width: 14%; }
+.dp-c-apri { width: 56px; }
+.dp-pc .dp-elenco th { font-size: 15px; height: 44px; }
+.dp-pc .dp-elenco td { height: 48px; padding: 1px 10px; overflow-wrap: break-word; }
+.dp-pc .dp-elenco tbody:last-child tr:last-child td { border-bottom: 0; }
+.dp-pc .dp-elenco tr.dp-gruppo th { height: 56px; padding: 18px 20px 6px; color: var(--app-testo); border-bottom: 1px solid var(--app-bordo-scheda); }
+.dp-gruppo-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.dp-gruppo-nome { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+.dp-gruppo-somma { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* «Scaduta»: segno e bordo nel rosso d'errore, la parola in app-testo (master, «Stati delle fatture»). */
+.dp-scaduta { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 2px solid var(--app-errore); border-radius: 14px; font-size: 15px; }
+.dp-segno { flex: none; color: var(--app-errore); }
+.dp-chi { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 10px; }
+/* Chi pago e quanto: il nome e il totale della riga in semibold, il resto normale (30/12/2026). */
+.dp-pc .dp-riga .dp-chi > span:first-child, .dp-pc .dp-riga .gf-num { font-weight: 600; }
+.dp-eccezione, .dp-grigio { font-size: 14px; color: var(--app-testo-2); }
+.dp-fattura { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 12px; }
+.dp-pc .dp-copia, .dp-apri {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0;
+  border: 0; border-radius: 8px; background: none; font: inherit; cursor: pointer;
+}
+.dp-pc .dp-copia { color: var(--blu); font-weight: 600; white-space: nowrap; }
+.dp-pc .dp-copia:hover { text-decoration: underline; }
+.dp-apri { color: var(--app-testo-2); font-size: 24px; }
+.dp-apri > span { transition: transform 0.15s; }
+.dp-apri[aria-expanded="true"] > span { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .dp-apri > span { transition: none; } }
+.dp-pc .dp-copia:focus-visible, .dp-apri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.dp-gruppata { cursor: pointer; }
+.dp-pc .dp-elenco tr.dp-gruppata:hover td, .dp-pc .dp-elenco tr.dp-aperta td, .dp-pc .dp-elenco tr.dp-sotto td { background: var(--app-tenue); }
+.dp-pc .dp-elenco tr.dp-aperta td:first-child, .dp-pc .dp-elenco tr.dp-sotto td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
+.dp-pc .dp-elenco tr.dp-sotto td { font-size: 15px; }
+.dp-pc .dp-elenco tr[hidden] { display: none; }
+@media (any-pointer: coarse) {
+  .dp-pc .dp-copia, .dp-apri { min-width: var(--tocco); min-height: var(--tocco); }
+  .dp-c-apri { width: 68px; }
+}

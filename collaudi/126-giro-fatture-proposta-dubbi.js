@@ -73,7 +73,9 @@ module.exports = {
     const lunghe = m.dubbiDi({ fattura: fattura({ motivoBlocco: 'Il fornitore ha mandato due volte la stessa fattura con date diverse', daGuardare: 'Correzione chiesta dalla contabilità per mail il giorno dopo la registrazione' }), righe: [riga(1, piena, 'verde')] }).map(d => d.testo);
     registro.controlla('due dubbi lunghi: una voce sola «2 dubbi del giro: leggili in «Per l\'ufficio».»', JSON.stringify(lunghe) === JSON.stringify(['2 dubbi del giro: leggili in «Per l\'ufficio».']), lunghe.join(' | '));
     const suRiga = m.dubbiDi({ fattura: fattura({ motivoBlocco: 'Prezzo sopra la mediana su una riga' }), righe: [riga(1, piena, 'rosso', 'Sopra la mediana')] }).map(d => d.testo);
-    registro.controlla('un perché che parla di una riga non si ripete nel riquadro', JSON.stringify(suRiga) === '["In rosso la riga 1."]', suRiga.join(' | '));
+    registro.controlla('un perché che parla di una riga non si ripete nel riquadro; con una riga sola non serve dire quale', suRiga.length === 0, suRiga.join(' | '));
+    const suDue = m.dubbiDi({ fattura: fattura(), righe: [riga(1, piena, 'rosso', 'Sopra la mediana'), riga(2, piena, 'verde')] }).map(d => d.testo);
+    registro.controlla('con più righe: «In rosso la riga 1.»', JSON.stringify(suDue) === '["In rosso la riga 1."]', suDue.join(' | '));
     registro.controlla('MotivoBlocco «codificata, autorizzazione da decidere (…)» non si ripete: lo dice già la frase in alto', m.motivoInParole('codificata, autorizzazione da decidere (registro)') === '');
     // La sola lettura non la decide più il blocco, ma la codifica: data e visibile, data e non arrivata, in attesa del giro.
     const gruppo = x => m.gruppoDi({ blocco: 'Eccezioni', stato: 'da-autorizzare', codificaVisibile: true, ...x });
@@ -103,20 +105,27 @@ module.exports = {
         await attesa(300);
         return k;
       };
-      const dubbi = () => p.$$eval('#gf-dubbi li', x => x.map(y => ({ tipo: y.dataset.tipo, testo: y.textContent.trim() }))).catch(() => []);
+      // Quelli a video: «In rosso la riga…» tace quando le righe si vedono già (30/12/2026).
+      const dubbi = () => p.$$eval('#gf-dubbi li', x => x.filter(y => y.checkVisibility()).map(y => ({ tipo: y.dataset.tipo, testo: y.textContent.trim() }))).catch(() => []);
       const testo = sel => p.$eval(sel, x => x.textContent.trim()).catch(() => '');
 
       registro.titolo('2 109/2026, «Da guardare a mano»: i dubbi');
       registro.controlla('109/2026 è nel gruppo Eccezioni', st.coda.find(c => c.Numero === '109/2026').Blocco === 'Eccezioni');
       const k109 = await apri('109/2026');
       const d109 = await dubbi();
+      registro.controlla('riquadro senza titolo; le tre righe si vedono coi pallini, quindi «In rosso la riga 2…» tace e il riquadro non c\'è', await p.$('#gf-dubbi h3') === null && d109.length === 0, d109.map(x => x.testo).join(' | '));
+      // Nella finestra bassa la riga rossa sta sotto la barra: allora si dice.
+      await p.setViewportSize({ width: 1536, height: 440 });
+      await attesa(400);
+      const basso = await dubbi();
       const etichetta = await p.$eval('#gf-dubbi', x => x.getAttribute('aria-label')).catch(() => '');
-      registro.controlla('riquadro senza titolo, «Da guardare · 1» solo per chi legge con la voce', await p.$('#gf-dubbi h3') === null && etichetta === 'Da guardare · 1', etichetta);
-      registro.controlla('nel riquadro solo «In rosso la riga 2, in giallo la riga 1.» (niente motivi ripetuti)',
-        d109.length === 1 && d109[0].testo === 'In rosso la riga 2, in giallo la riga 1.', d109.map(x => x.testo).join(' | '));
-      registro.controlla('il motivo del rosso e del giallo sta sulla riga, non nel riquadro',
-        !/Sopra la mediana|Nessuno storico/.test(await testo('#gf-dubbi')) && /Sopra la mediana/.test(await testo('.gf-righe')) && /Nessuno storico/.test(await testo('.gf-righe')));
-      registro.controlla('codifica non arrivata: niente riga «Proposta del giro…»', await p.$('#gf-dubbi .gf-fonte') === null && !/Proposta del giro/.test(await testo('#gf-dubbi')), await testo('#gf-dubbi'));
+      registro.controlla('righe fuori vista: solo «In rosso la riga 2, in giallo la riga 1.» (niente motivi ripetuti), «Da guardare · 1» per la voce',
+        basso.length === 1 && basso[0].testo === 'In rosso la riga 2, in giallo la riga 1.' && etichetta === 'Da guardare · 1', `${basso.map(x => x.testo).join(' | ')} · ${etichetta}`);
+      await p.setViewportSize(PC.viewport);
+      await attesa(400);
+      registro.controlla('il motivo del rosso e del giallo sta sulla riga in parole corte, non nel riquadro; il testo del giro in «Per l\'ufficio»',
+        !/Sopra la mediana|Nessuno storico|Primo acquisto/.test(await testo('#gf-dubbi')) && /Sopra la mediana/.test(await testo('.gf-righe')) && /Primo acquisto di questo articolo/.test(await testo('.gf-righe')) && /Nessuno storico/.test(await testo('.gf-ufficio')));
+      registro.controlla('codifica non arrivata: niente riga «Proposta del giro…»', await p.$('.gf-fonte') === null && !/Proposta del giro/.test(await testo('#gf-dubbi')), await testo('#gf-dubbi'));
 
       registro.titolo('3 109/2026: sola lettura, si autorizza soltanto');
       registro.controlla('una frase sola in alto, dallo stato vero: «La codifica non è ancora arrivata dal giro: puoi solo non autorizzare o rinviare.»',
@@ -145,8 +154,8 @@ module.exports = {
       registro.titolo('4 122/2026: proposta da confermare, si codifica');
       await apri('122/2026');
       const d122 = await dubbi();
-      registro.controlla('un dubbio solo: «In rosso la riga 1.»', d122.length === 1 && d122[0].testo === 'In rosso la riga 1.', d122.map(x => x.testo).join(' | '));
-      registro.controlla('la fonte con due voci', (await testo('#gf-dubbi .gf-fonte')) === 'Proposta del giro dai SAL del fornitore (riga 1), dall\'ordine (riga 2).', await testo('#gf-dubbi .gf-fonte'));
+      registro.controlla('nessun dubbio della fattura: al più «In rosso la riga 1.», se la riga non si vede', d122.every(x => x.testo === 'In rosso la riga 1.'), d122.map(x => x.testo).join(' | '));
+      registro.controlla('la fonte con due voci', (await testo('.gf-fonte')) === 'Proposta del giro dai SAL del fornitore (riga 1), dall\'ordine (riga 2).', await testo('.gf-fonte'));
       registro.controlla('«Conferma la codifica» acceso e niente «Autorizza»: due conferme separate', /^Conferma la codifica/.test(await testo('#gf-salva:not([disabled])')) && await p.$('#gf-autorizza') === null, await testo('.gf-scelte'));
       registro.controlla('menù accesi, niente frase della sola lettura',
         await p.$('#gf-salva') !== null && await p.$('.gf-fattura .gf-codifica select:not([disabled])') !== null && await p.$('#gf-sola-lettura') === null);
@@ -161,12 +170,12 @@ module.exports = {
 
       registro.titolo('6 Già codificate: si autorizza soltanto');
       await apri('117/2026');
-      registro.controlla('117/2026: «Già registrata in Matrix: qui scegli solo se autorizzarla.»', (await testo('#gf-sola-lettura')) === 'Già registrata in Matrix: qui scegli solo se autorizzarla.', await testo('#gf-sola-lettura'));
+      registro.controlla('117/2026: «Già registrata in Matrix: qui scegli solo se autorizzarla.», in «Per l\'ufficio»', await p.$('.gf-ufficio #gf-sola-lettura') !== null && (await testo('#gf-sola-lettura')) === 'Già registrata in Matrix: qui scegli solo se autorizzarla.', await testo('#gf-sola-lettura'));
       registro.controlla('nessun menù, niente «Conferma la codifica», «Autorizza» acceso', await p.$('.gf-fattura .gf-codifica') === null && await p.$('#gf-salva') === null && await p.$('#gf-autorizza:not([disabled])') !== null);
       const righe117 = await p.$$eval('.gf-righe tbody tr[data-linea]', x => x.map(r => r.querySelector('.gf-codifica-riga')?.textContent.trim() || '')).catch(() => []);
       registro.controlla('la riga a importo zero non dice «manca»; le altre dicono la loro codifica', righe117.length === 4 && righe117[3] === '' && righe117.slice(0, 3).every(x => / · /.test(x)), righe117.join(' | '));
       await apri('151/2026');
-      registro.controlla('151/2026: il dubbio del consuntivo per intero, e si può autorizzare', (await dubbi()).some(x => x.testo === 'Codifica dal consuntivo storico senza lavorazione.') && await p.$('#gf-autorizza:not([disabled])') !== null, (await dubbi()).map(x => x.testo).join(' | '));
+      registro.controlla('151/2026: il dubbio del consuntivo in parole corte, per intero in «Per l\'ufficio», e si può autorizzare', (await dubbi()).some(x => x.testo === 'Manca la lavorazione.') && /codifica dal consuntivo storico senza lavorazione/.test(await testo('.gf-ufficio')) && await p.$('#gf-autorizza:not([disabled])') !== null, (await dubbi()).map(x => x.testo).join(' | '));
 
       registro.titolo('7 122/2026 confermata: si autorizza subito');
       const k122 = await apri('122/2026');

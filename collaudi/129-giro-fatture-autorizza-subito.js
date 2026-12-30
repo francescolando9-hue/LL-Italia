@@ -24,7 +24,7 @@
 //   6  il motivo che si scrive resta mentre parte la scelta di prima;
 //   7  riquadro aperto e pagina cambiata: spenta la casella della fattura cambiata; chi esce e rientra resta spento;
 //   8  la rilettura rimette la scelta non ancora partita e spegne la casella cambiata;
-//   9  la frase della richiesta incompleta dice di ricaricare; «Chiudi il giro» e «Giro straordinario» alti 56 e allineati;
+//   9  la frase della richiesta incompleta dice di ricaricare; «Chiudi il giro» e «Giro straordinario» alti 40 col solo mouse (30/12/2026: prima 56) e allineati;
 //  10  doppio clic su «Autorizza»: un evento solo; la fattura già autorizzata non ha più «Autorizza»; da un altro dispositivo con
 //      la pagina di prima A non scrive il secondo evento, l'avviso lo dice e la fattura esce da quelle da fare;
 //  11  due persone nello stesso istante (consegna del 23/12/2026 09:07), fra la lettura e la scrittura della funzione:
@@ -34,6 +34,7 @@
 //      codifica in blocco mentre un altro ne autorizza una: l'avviso dice che è già autorizzata, senza «Riprova».
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
+const { scegliFiltro, STATO_RIGA } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 48; // +48 app, +49 funzioni
 const attesa = ms => new Promise(r => setTimeout(r, ms));
@@ -77,7 +78,8 @@ module.exports = {
           p, t, stato, chiaveDi, finoA, numero, regole, passate, entra, archivio: banco.archivioGiro,
           eventi: k => stato.decisioni.filter(x => !k || x.Chiave === k),
           testo: sel => p.$eval(sel, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''),
-          rigaDi: n => p.$eval(`.gf-riga[data-chiave="${chiaveDi(n)}"]`, x => x.textContent.replace(/\s+/g, ' ').trim()).catch(() => ''),
+          // Lo stato in testa: dal 30/12/2026 sulla riga tace quando lo dice il suo gruppo.
+          rigaDi: n => p.evaluate(String.raw`(r => (r ? ${STATO_RIGA}(r) + ' ' + r.textContent.replace(/\s+/g, ' ').trim() : ''))(document.querySelector('.gf-riga[data-chiave="${chiaveDi(n)}"]'))`).catch(() => ''),
           apri: async n => {
             const k = chiaveDi(n);
             // Con la rete lenta la pagina si ridisegna fra il controllo della striscia e il clic: si riprova.
@@ -90,7 +92,7 @@ module.exports = {
             return k;
           },
           scelta: async tasto => { await p.keyboard.press(tasto); await p.waitForSelector('.gf-fatto', { timeout: 5000 }); },
-          tutte: async () => { await p.selectOption('#gf-filtro', 'tutte'); },
+          tutte: async () => { await scegliFiltro(p, '#gf-filtro', 'tutte'); },
           gruppo: async id => {
             // Come in `apri`: se la pagina si ridisegna fra il controllo della striscia e il clic, si riprova.
             await finoA(async () => {
@@ -182,7 +184,7 @@ module.exports = {
       archivio.registra({ rifiuta: d => (d.Tipo === 'Codifica' && d.NumeroLinea === 2 ? 'Commessa chiusa per questa società' : null) });
       await p.reload();
       await entra();
-      registro.controlla('38 da codificare e la riga dice «Non registrata»', await numero('da-codificare') === 38 && /Da codificare\s*Non registrata/.test(await rigaDi('102/2026')), await rigaDi('102/2026'));
+      registro.controlla('38 da codificare e la riga dice «Non registrata»', await numero('da-codificare') === 38 && /Da codificare.*Non registrata/.test(await rigaDi('102/2026')), await rigaDi('102/2026'));
       await apri('102/2026');
       const nota = await testo('.gf-nota-stato');
       registro.controlla('la scheda dice il motivo e che l\'autorizzazione non vale più', nota === 'Non registrata dal giro: Commessa chiusa per questa società. L\'autorizzazione non vale più: codifica di nuovo, poi autorizza.', nota);
@@ -360,7 +362,7 @@ module.exports = {
         }, stato.coda[1].Chiave);
         registro.controlla('richiesta di una pagina di prima: la frase dice di ricaricare', /^La scelta non è stata registrata: ricarica la pagina e ripeti\. Se si ripete, avvisa \S+\.$/.test(frase) && stato.decisioni.length === 0, frase);
         const alti = await p.$$eval('#gf-chiudi, #gf-straordinario', x => x.map(y => { const r = y.getBoundingClientRect(); return [r.height, Math.round(r.top)]; }));
-        registro.controlla('«Chiudi il giro» e «Giro straordinario» alti 56 e allineati', alti.length === 2 && alti.every(h => h[0] === 56) && alti[0][1] === alti[1][1], JSON.stringify(alti));
+        registro.controlla('«Chiudi il giro» e «Giro straordinario» alti 40 col solo mouse (30/12/2026) e allineati', alti.length === 2 && alti.every(h => h[0] === 40) && alti[0][1] === alti[1][1], JSON.stringify(alti));
       }, { width, height });
     }
 

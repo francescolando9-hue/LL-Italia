@@ -13,7 +13,9 @@
 //   #/magazzino/<commessa>/ordini     gli ordini non evasi, con le righe (M5)
 //   #/magazzino/<commessa>/arrivato   cosa è arrivato da `Carichi` (M6), con la
 //                                     scritta che le uscite non si contano: la
-//                                     giacenza non c'è (`Scarichi` è ferma)
+//                                     giacenza non c'è (`Scarichi` è ferma). Da
+//                                     PC una riga per bolla, che si apre sugli
+//                                     articoli, e un campo di ricerca
 //
 // Serve un dispositivo registrato: la funzione vuole la firma. Le risposte
 // vivono solo nella vista (niente copie); senza rete, «Serve la connessione».
@@ -136,7 +138,7 @@ function testaColonna(col, stato) {
 // riga aperta, e il collegamento alla stessa altezza (regola del Designer, 30/12/2026). Il segno sta
 // nella voce della storia da cui si parte: chi entra dalla linguetta apre una voce nuova, senza segno.
 // Alla prima azione che non è un collegamento il segno cade: da lì in poi la vista è un'altra.
-const rigaDi = a => ['carico', 'bolla', 'ordine', 'fornitore'].map(k => (a.closest(`[data-${k}]`) || { dataset: {} }).dataset[k] || '').join('|');
+const rigaDi = a => ['carico', 'arrivo', 'bolla', 'ordine', 'fornitore'].map(k => (a.closest(`[data-${k}]`) || { dataset: {} }).dataset[k] || '').join('|');
 function creaRitorno(el, corpo, pc) {
   const segno = history.state && history.state.magazzino;
   const suo = segno && segno.hash === location.hash ? segno : null;
@@ -807,7 +809,42 @@ export const FRASI_ARRIVATO = {
   vuoto: 'Ancora niente di arrivato in questo cantiere.',
   soloPrestazioni: 'Nessun materiale arrivato in questo cantiere: finora solo trasporti o lavorazioni.',
   bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
+  // Da PC (30/12/2026): la ricerca e il conto delle bolle.
+  cerca: 'Articolo, fornitore o bolla',
+  nessuno: cercato => `Nessuna bolla con «${cercato}».`,
+  conto: (viste, tutte, cercando) => `${cercando ? `${viste} di ` : ''}${tutte} ${tutte === 1 ? 'bolla' : 'bolle'}`,
 };
+// Senza maiuscole e accenti: «caffe» trova «Caffè».
+export const piana = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it');
+// Le righe arrivate raccolte per bolla, nell'ordine in cui arrivano. Le foto diverse di una
+// stessa bolla hanno chiavi diverse ma stesso fornitore, numero e giorno (lo stesso criterio di
+// `fotoDelleBolle`): stanno in una riga sola. Se manca uno dei tre, vale la chiave della foto.
+export function perBolle(carichi) {
+  const gruppi = new Map();
+  for (const c of carichi) {
+    const terna = JSON.stringify([piana(c.fornitore).trim(), piana(c.bolla).trim(), String(c.arrivato || '').slice(0, 10)]);
+    const intera = c.fornitore && c.bolla && c.arrivato && !senzaFoto(c);
+    const chiave = intera || !c.idClient ? `t:${terna}` : `id:${c.idClient}`;
+    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
+    gruppi.get(chiave).push(c);
+  }
+  return [...gruppi.values()].map(righe => {
+    const fasi = [...new Set(righe.map(c => c.faseTesto).filter(Boolean))];
+    return {
+      id: righe[0].id,
+      righe,
+      // La riga da cui si leggono numero e foto: la prima con la chiave di una foto.
+      dellaFoto: righe.find(c => c.idClient && !senzaFoto(c)) || righe.find(c => c.bolla) || righe[0],
+      arrivato: righe[0].arrivato,
+      fornitore: righe[0].fornitore,
+      idFornitore: righe.find(c => c.idFornitore)?.idFornitore || 0,
+      numero: righe.find(c => c.bolla)?.bolla || '',
+      fasi: fasi.length,
+      faseTesto: fasi.length > 1 ? `${fasi.length} fasi` : (fasi[0] || ''),
+      daConfermare: righe.some(c => c.daConfermare),
+    };
+  });
+}
 // Restituisce la funzione che mette i collegamenti ai numeri, o null se non servono.
 function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;
@@ -817,7 +854,15 @@ function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
     corpo.innerHTML = `${scritta}${vuotoNeutro(tutti.length ? FRASI_ARRIVATO.soloPrestazioni : FRASI_ARRIVATO.vuoto)}`;
     return null;
   }
-  corpo.innerHTML = `${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`;
+  const bolle = pc ? perBolle(carichi) : [];
+  // Da PC la scritta sta al piede della tabella e in testa c'è la ricerca.
+  corpo.innerHTML = pc
+    ? `<div class="mg-pf-filtri mg-arr-filtri">
+      <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
+        <input type="search" id="mg-arr-cerca" placeholder="${e(FRASI_ARRIVATO.cerca)}" aria-label="Cerca articolo, fornitore o bolla" autocomplete="off" enterkeyhint="search"></label>
+      <span class="mg-arr-conto" id="mg-arr-conto" role="status"></span>
+    </div><div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`
+    : `${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`;
   const posto = corpo.querySelector('#mg-arrivato-elenco');
   // Il numero della bolla: testo finché le bolle non sono lette, poi un collegamento per foto.
   let fotoDi = null;
@@ -837,9 +882,9 @@ function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
       return `<a href="${bollaHref(commessa, b)}" data-apre-bolla="${b.id}" aria-label="Apri la bolla: ${e(i > 0 ? `${scritto}, ${testo}` : testo)}">${e(testo)} ›</a>`;
     }).join('') + (mancanti ? `<span>${e(FRASI_SENZA_COLLEGAMENTO.altre(mancanti, troncate))}</span>` : '');
   };
-  const postoNumero = c => {
+  const postoNumero = (c, id = c.id) => {
     const dentro = numeroBolla(c);
-    return dentro ? `<span class="mg-num-bolla" data-num-bolla="${c.id}">${dentro}</span>` : '';
+    return dentro ? `<span class="mg-num-bolla" data-num-bolla="${id}">${dentro}</span>` : '';
   };
   // Riceve la risposta delle bolle, o null se non si sono lette. Cambia solo i numeri: l'elenco
   // resta dov'è, con il suo ordine.
@@ -850,11 +895,10 @@ function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
     }
     fotoDi = fotoDelleBolle({ carichi: tutti, bolle: risposta.bolle || [] });
     troncate = Boolean(risposta.troncato);
-    const perId = new Map(carichi.map(c => [String(c.id), c]));
+    const perId = new Map(pc ? bolle.map(b => [String(b.id), b.dellaFoto]) : carichi.map(c => [String(c.id), c]));
     posto.querySelectorAll('[data-num-bolla]').forEach(x => { x.innerHTML = numeroBolla(perId.get(x.dataset.numBolla)); });
   };
   const serve = carichi.some(c => c.idClient && !senzaFoto(c)) ? collega : null;
-  const daConfermare = c => (c.daConfermare ? ' <span class="mg-da-confermare">fase da confermare</span>' : '');
   // Al telefono il fornitore è testo: collegato, la riga cresceva di 31 px (Designer, 30/12/2026). Ci si
   // arriva dalla bolla.
   if (!pc) {
@@ -870,21 +914,98 @@ function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
         <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return serve;
   }
+  tabellaArrivi(corpo, dati, bolle, carichi.length, postoNumero, commessa, ritorno);
+  return serve;
+}
+
+// Da PC: una riga per bolla, dalla più recente; si apre sugli articoli.
+function tabellaArrivi(corpo, dati, bolle, quanti, postoNumero, commessa, ritorno) {
+  const posto = corpo.querySelector('#mg-arrivato-elenco');
   const colonne = [
     { chiave: 'arrivato', titolo: 'Arrivato il', ordina: true },
-    { chiave: 'articolo', titolo: 'Articolo', ordina: true },
-    { chiave: 'quantita', titolo: 'Quantità', num: true },
-    { chiave: 'unita', titolo: 'Unità' },
     { chiave: 'fornitore', titolo: 'Fornitore', ordina: true },
     { chiave: 'bolla', titolo: 'Bolla' },
+    { chiave: 'cosa', titolo: 'Che cosa' },
     { chiave: 'faseTesto', titolo: 'Fase', ordina: true },
   ];
-  const ordinePc = { chiave: 'arrivato', verso: 'giu', ...(ritorno.vista && ritorno.vista.ordine) };
-  ritorno.stato = () => ({ ordine: { ...ordinePc } });
-  tabella(posto, dati, carichi, colonne, ordinePc, c => `<tr data-carico="${c.id}">
-    <td>${e(dataIt(c.arrivato))}</td><td><b>${vuoto(c.articolo)}</b>${daConfermare(c)}</td><td class="mg-num mg-q">${e(quantita(c.quantita))}</td>
-    <td class="mg-sec">${e(c.unita)}</td><td>${c.fornitore ? fornitoreHtml(commessa, c.fornitore, c.idFornitore) : vuoto('')}</td><td class="mg-sec">${postoNumero(c)}</td><td>${vuoto(c.faseTesto)}</td></tr>`, 'carichi', true);
-  return serve;
+  // Chi torna «Indietro» ritrova ordine, ricerca e righe aperte.
+  const prima = ritorno.vista;
+  const stato = { chiave: 'arrivato', verso: 'giu', ...(prima && prima.ordine) };
+  // Le righe aperte a mano; durante una ricerca, quelle trovate per articolo si aprono da sé
+  // e `chiuse` tiene quelle richiuse a mano.
+  const aperte = new Set(prima ? prima.aperte : []);
+  const chiuse = new Set(prima ? prima.chiuse : []);
+  const campo = corpo.querySelector('#mg-arr-cerca');
+  if (prima) campo.value = prima.cerca;
+  let cercato = piana(campo.value).trim();
+  ritorno.stato = () => ({ ordine: { ...stato }, cerca: campo.value, aperte: [...aperte], chiuse: [...chiuse] });
+  const trovato = c => Boolean(cercato) && piana(c.articolo).includes(cercato);
+  const passa = b => !cercato || b.righe.some(trovato) || piana(b.fornitore).includes(cercato) || piana(b.numero).includes(cercato);
+  const eAperta = b => b.righe.length > 1 && (b.righe.some(trovato) ? !chiuse.has(b.id) : aperte.has(b.id));
+  const articolo = c => `<span class="mg-arr-nome${trovato(c) ? ' mg-trovato' : ''}" title="${e(c.articolo || '')}">${vuoto(c.articolo)}</span>`;
+  const quanto = c => `<span class="mg-arr-quanto">${e(quantita(c.quantita))} ${e(c.unita)}</span>`;
+  const cosa = b => (b.righe.length === 1
+    ? `${articolo(b.righe[0])}<span aria-hidden="true">·</span>${quanto(b.righe[0])}`
+    : `${articolo(b.righe[0])}<span class="mg-sec mg-arr-altri">+ ${plurale(b.righe.length - 1, 'articolo', 'articoli')}</span>`);
+  const fasi = b => {
+    const conferma = b.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : '';
+    if (!b.faseTesto) return conferma || '<span class="mg-sec">—</span>';
+    return `<span class="mg-arr-fase" title="${e(b.faseTesto)}">${e(b.faseTesto)}</span>${conferma}`;
+  };
+  const dentro = b => {
+    const conFase = b.fasi > 1;
+    return `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-arr-dentro-${b.id}"><td colspan="${colonne.length + 1}">
+      <table class="mg-arr-articoli"><thead><tr><th scope="col">Articolo</th><th scope="col">Quantità</th>${conFase ? '<th scope="col">Fase</th>' : ''}</tr></thead>
+      <tbody>${b.righe.map(c => `<tr data-carico="${c.id}"><td><span class="mg-arr-art${trovato(c) ? ' mg-trovato' : ''}">${vuoto(c.articolo)}</span></td><td>${quanto(c)}</td>${conFase
+    ? `<td>${vuoto(c.faseTesto)}${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}</td>` : ''}</tr>`).join('')}</tbody></table></td></tr>`;
+  };
+  const riga = b => {
+    const apre = b.righe.length > 1;
+    const su = eAperta(b);
+    const nome = `Articoli della bolla ${b.numero ? numeroDi(b.numero) : 'senza numero'} di ${b.fornitore || 'fornitore non indicato'}`;
+    return `<tr class="mg-arr-riga${apre ? ' mg-tr-bolla' : ''}${su ? ' mg-aperta' : ''}" data-arrivo="${b.id}"${apre ? '' : ` data-carico="${b.id}"`}>
+      <td>${e(dataIt(b.arrivato))}</td><td>${b.fornitore ? fornitoreHtml(commessa, b.fornitore, b.idFornitore) : vuoto('')}</td><td>${postoNumero(b.dellaFoto, b.id) || '—'}</td>
+      <td><span class="mg-arr-cosa">${cosa(b)}</span></td><td>${fasi(b)}</td>
+      <td class="mg-arr-apri">${apre ? `<button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-arr-dentro-${b.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>` : ''}</td></tr>${su ? dentro(b) : ''}`;
+  };
+  const disegna = () => {
+    const viste = bolle.filter(passa);
+    corpo.querySelector('#mg-arr-conto').textContent = FRASI_ARRIVATO.conto(viste.length, bolle.length, Boolean(cercato));
+    const ora = oraIt(dati.letto);
+    const fondo = `<div class="mg-piede mg-arr-piede"><span id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</span>${ora ? ` · Elenco aggiornato alle ${ora}` : ''}${dati.troncato ? ` · Sono i ${quanti} carichi più recenti: gli altri non si mostrano.` : ''}</div>`;
+    posto.innerHTML = `<section class="mg-scheda">${viste.length
+      ? `<div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi">
+      <colgroup><col class="mg-c-data"><col class="mg-c-fornitore"><col class="mg-c-bolla"><col class="mg-c-cosa"><col class="mg-c-fase"><col class="mg-c-apri"></colgroup>
+      <thead><tr>${colonne.map(c => testaColonna(c, stato)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
+      <tbody>${ordina(viste, stato.chiave, stato.verso).map(riga).join('')}</tbody></table></div>`
+      : `<p class="mg-pf-niente mg-arr-niente">${e(FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${fondo}</section>`;
+  };
+  // Tutta la riga è il comando, tranne i collegamenti del fornitore e della bolla.
+  posto.addEventListener('click', ev => {
+    const ordine = ev.target.closest('.mg-ordina');
+    if (ordine) {
+      const k = ordine.dataset.chiave;
+      if (stato.chiave === k) stato.verso = stato.verso === 'giu' ? 'su' : 'giu';
+      else Object.assign(stato, { chiave: k, verso: 'su' });
+      disegna();
+      posto.querySelector(`.mg-ordina[data-chiave="${k}"]`)?.focus();
+      return;
+    }
+    if (ev.target.closest('a')) return;
+    const tr = ev.target.closest('tr.mg-arr-riga.mg-tr-bolla');
+    if (!tr) return;
+    const b = bolle.find(x => String(x.id) === tr.dataset.arrivo);
+    if (eAperta(b)) { aperte.delete(b.id); chiuse.add(b.id); } else { aperte.add(b.id); chiuse.delete(b.id); }
+    disegna();
+    // Il fuoco torna alla freccia solo da tastiera (Invio e Spazio danno un clic senza conteggio).
+    if (!ev.detail) posto.querySelector(`tr[data-arrivo="${b.id}"] .mg-apri`)?.focus({ preventScroll: true });
+  });
+  campo.addEventListener('input', ev => {
+    cercato = piana(ev.target.value).trim();
+    chiuse.clear();
+    disegna();
+  });
+  disegna();
 }
 
 // --- Il descrittore -------------------------------------------------------------------

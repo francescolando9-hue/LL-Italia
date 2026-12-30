@@ -2,6 +2,8 @@
 // Fonte: due richieste di Francesco del 29/12/2026. Banco e dati inventati: banco-arrivato.js.
 //
 // PREVISIONE, scritta prima di girarlo (sul codice di cfde6fc falliscono i casi 1–8):
+//   (dal 30/12/2026 da PC una riga per bolla: nel caso 4 la frase va sotto i collegamenti anche
+//   da PC, e nel caso 8 le righe sono 6, con 8 articoli)
 //   1  da PC «Arrivato» di MNG ha 5 righe su 8: Materiale (2), Minuto, Nolo e quella senza Natura;
 //      le tre Prestazione no. Al telefono le stesse 5;
 //   2  l'elenco si vede mentre le bolle si leggono, coi numeri come testo; poi i numeri si aprono
@@ -36,7 +38,7 @@ module.exports = {
     const { stato, vai } = banco;
     const ARRIVATO = '#/magazzino/MNG/arrivato';
     const collegati = p => p.waitForSelector('a[data-apre-bolla], #mg-bolle-non-lette', { timeout: 8000 }).catch(() => {});
-    const articoli = p => p.$$eval('[data-carico]', x => x.map(r => (r.querySelector('td b, .mg-tit') || r).textContent.trim()));
+    const articoli = p => p.$$eval('[data-carico]', x => x.map(r => (r.querySelector('.mg-arr-nome, .mg-tit') || r).textContent.trim()));
     const numeri = p => p.$$eval('[data-carico]', x => Object.fromEntries(x.map(r => {
       const n = r.querySelector('[data-num-bolla]');
       return [r.dataset.carico, n ? { testo: n.innerText.replace(/\s+/g, ' ').trim(), vie: [...n.querySelectorAll('a')].map(a => a.getAttribute('href')) } : null];
@@ -77,7 +79,7 @@ module.exports = {
       const html = await p.$eval('#mg-corpo', x => x.innerHTML);
       registro.controlla('nessun indirizzo di SharePoint', html.includes('data-apre-bolla') && !/sharepoint|BolleInArrivo/i.test(html));
     }
-    await f.click('.mg-ordina[data-chiave="articolo"]').catch(() => {});
+    await f.click('.mg-ordina[data-chiave="fornitore"]').catch(() => {});
     const riordinati = await numeri(f);
     registro.controlla('dopo un riordino i collegamenti restano', (await f.$$('a[data-apre-bolla]')).length === 4 && riordinati[3].vie.length === 2);
 
@@ -117,8 +119,8 @@ module.exports = {
           Boolean(perse) && perse.vie.length === 2 && perse.testo === `${dove === 'PC' ? '' : 'bolla '}n. 105 · foto 1 › foto 2 › ${attesa}`, JSON.stringify(perse));
         const m = await riga105(p);
         const cresce = Math.round(m.alta - alta);
-        registro.controlla(`${dove}: ${dove === 'PC' ? (bolle ? 'la frase lunga va sotto, la riga cresce di 43' : 'la riga non cresce') : 'la frase sta subito sotto i collegamenti e la riga cresce solo di quella'}`,
-          dove === 'PC' ? Math.abs(cresce - (bolle ? 43 : 0)) <= 1 : m.righe >= 1 && m.righe <= 2 && Math.abs(m.stacco) <= 2 && Math.abs(cresce - (17 + 22 * m.righe)) <= 1, JSON.stringify({ ...m, cresce }));
+        registro.controlla(`${dove}: ${dove === 'PC' ? (bolle ? 'la frase lunga va sotto su due righe, la riga cresce di 51' : 'la frase va sotto i collegamenti, la riga cresce di 29') : 'la frase sta subito sotto i collegamenti e la riga cresce solo di quella'}`,
+          dove === 'PC' ? Math.abs(cresce - (bolle ? 51 : 29)) <= 1 : m.righe >= 1 && m.righe <= 2 && Math.abs(m.stacco) <= 2 && Math.abs(cresce - (17 + 22 * m.righe)) <= 1, JSON.stringify({ ...m, cresce }));
       }
     }
     stato.mancanti = 0;
@@ -177,7 +179,9 @@ module.exports = {
     stato.archivio = 'lista';
     await vai(F, ARRIVATO, '[data-carico]');
     await collegati(f);
-    registro.controlla('8 righe, coi collegamenti', (await articoli(f)).length === 8 && (await f.$$('a[data-apre-bolla]')).length >= 7);
+    // Da PC una riga per bolla (30/12/2026): 6 bolle per gli 8 carichi, le due foto della n. 105 insieme.
+    const otto = await f.$$eval('tr.mg-arr-riga', x => x.map(r => 1 + Number((r.textContent.match(/\+ (\d+) artic/) || [0, 0])[1])));
+    registro.controlla('6 bolle con 8 articoli, coi collegamenti', otto.length === 6 && otto.reduce((a, b) => a + b, 0) === 8 && (await f.$$('a[data-apre-bolla]')).length >= 5, JSON.stringify(otto));
     stato.archivio = 'database';
 
     registro.titolo('9 Telefono: misure');

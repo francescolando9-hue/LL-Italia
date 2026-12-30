@@ -34,7 +34,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const { nuovoTelefono } = require('./aiuto');
 const aiutoGlobale = require('./aiuto');
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro } = require('./pagina-giro-fatture');
 
 const SCHERMATE = process.env.SCHERMATE || '';
 const TIMBRO = process.env.TIMBRO || '';
@@ -489,15 +489,15 @@ module.exports = {
       }, { width: 1536, height: 864 });
       registro.titolo('18 Etichette «Non registrata» e «Già pagata» sulla stessa riga a 1536');
       await conPagina(async ({ p, archivio }) => {
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
-        const k = await p.$$eval('.gf-riga', x => x.filter(y => (y.querySelector('.gf-stato') || {}).innerText.replace(/\s+/g, ' ').trim() === 'Da codificare').map(y => y.dataset.chiave)[0]);
+        const k = await p.$eval('.gf-riga[data-stato="da-codificare"]', y => y.dataset.chiave);
         Object.assign(archivio.stato.coda.find(c => c.Chiave === k), { StatoFattura: 'Pagata', StatoPagamento: 'pagata' });
         const riga0 = archivio.stato.righe.find(x => x.Chiave === k);
         archivio.transazione([daAltri(archivio.stato, k, { IdEvento: '00000000-0000-4000-8000-000000013492', Tipo: 'Codifica', Commessa: riga0.Commessa, Fase: riga0.Fase, Attivita: riga0.Attivita, Lavorazione: riga0.Lavorazione, Origine: 'Corretta' })]);
         for (const d of archivio.stato.decisioni.filter(x => x.Chiave === k)) Object.assign(d, { Recepimento: 'Rifiutata', MotivoRifiuto: 'Commessa chiusa per questa società' });
         await p.reload(); await p.waitForSelector('.gf-riga', { state: 'attached', timeout: 20000 });
-        await p.selectOption('#gf-filtro', 'tutte').catch(() => {});
+        await scegliFiltro(p, '#gf-filtro', 'tutte').catch(() => {});
         await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await aiutoGlobale.riapriElenco(p);
         await p.waitForTimeout(300);

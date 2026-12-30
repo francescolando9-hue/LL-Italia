@@ -207,7 +207,7 @@ module.exports = {
       const aperta = sel => p.$$eval(sel, x => x.map(r => r.dataset.bolla || r.dataset.ordine || r.dataset.fornitore).join()).catch(() => '');
 
       await apri(t, 'arrivato');
-      if (pc) await p.click('.mg-ordina[data-chiave="articolo"]');
+      if (pc) await p.click('.mg-ordina[data-chiave="fornitore"]');
       const suo = await ordine();
       let r;
       if (pc) r = await vaiETorna(p, '[data-carico="5"] .mg-vai-fornitore', '.mg-pf-blocco[open]');

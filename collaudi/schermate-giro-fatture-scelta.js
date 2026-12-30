@@ -15,6 +15,7 @@ const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 const { FORNITORE, ENTRO, PRONTE_DENTRO, scriviScadenze, chiaviDi } = require('./scadenze-finte');
+const { scegliFiltro, scriviFiltro } = require('./pagina-giro-fatture');
 // La nota di credito di Bianchi e le altre già scadute stanno nel caso tipo (scadenze-finte.js).
 
 const DESTINAZIONE = process.env.DESTINAZIONE;
@@ -48,7 +49,7 @@ async function principale() {
       await p.waitForFunction(() => (document.querySelector('#vista')?.innerText || '').trim().length > 0, null, { timeout: 20000 });
       await p.evaluate(x => window.temaApp.imposta(x), tema);
       await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
-      const scrivi = async (sel, valore) => { await p.fill(sel, valore); await attesa(900); };
+      const scrivi = async (sel, valore) => { await scriviFiltro(p, sel, valore); await attesa(900); };
       const scatta = async (nome, attesi = []) => {
         await p.mouse.move(0, 0);
         await p.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -85,10 +86,10 @@ async function principale() {
           await scatta('UnFornitore', [FORNITORE, '9 di 55 fatture', 'Togli i filtri', 'Scaduta il']);
           await scrivi('#gf-f-scadenza', ENTRO);
           await scatta('FornitoreEScadenza', ['6 di 55 fatture', '2 senza scadenza restano fuori', '1 già scaduta', 'Nota di credito del']);
-          await p.selectOption('#gf-f-modo', 'proprio');
+          await scegliFiltro(p, '#gf-f-modo', 'proprio');
           await attesa(900);
           await scatta('ProprioIl', ['3 di 55 fatture', '2 senza scadenza restano fuori']);
-          await p.selectOption('#gf-f-modo', 'entro');
+          await scegliFiltro(p, '#gf-f-modo', 'entro');
           await attesa(900);
           await scrivi('#gf-f-fornitore', '');
           // La nota di credito deve stare nell'inquadratura: se l'elenco la porta fuori, si scorre fino a lei.
@@ -141,7 +142,7 @@ async function principale() {
           await attesa(2500);
           await scrivi('#gf-f-fornitore', PARTE);
           await aiuto.riapriElenco(p);
-          await p.selectOption('#gf-filtro', 'tutte');
+          await scegliFiltro(p, '#gf-filtro', 'tutte');
           await attesa(900);
           // Le già autorizzate stanno in fondo: si scorre fino a loro, e devono stare nell'inquadratura.
           const riga = `.gf-riga[data-chiave="${scaduta}"]`;

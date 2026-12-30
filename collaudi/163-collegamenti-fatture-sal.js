@@ -158,7 +158,7 @@ module.exports = {
       await p.waitForFunction(k => document.querySelector('.gf-fattura')?.dataset.chiave === k, nelGiro.Chiave, { timeout: 10000 }).catch(() => {});
       const hF = await href(p, '.gf-numero-scheda a');
       registro.controlla('il numero porta alla scheda', SCHEDA.test(hF), hF);
-      const hFc = await href(p, '[data-campo-testo="commessa"] dd a, .gf-codifiche-date a');
+      const hFc = await href(p, '[data-campo-testo="commessa"] a, .gf-codifiche-date a');
       registro.controlla('la commessa codificata porta allo Stato fatture del cantiere', /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hFc), hFc);
       const hFatto = await clic(p, '.gf-numero-scheda a');
       const vistoG = await scheda(p);
@@ -169,9 +169,17 @@ module.exports = {
       const aut = stato.coda.find(c => c.Numero === '104/2026') || stato.coda[0];
       registro.dice('in coda', aut.Numero);
       await vai(p, '#/da-pagare', '.dp-elenco');
-      const hD = await href(p, '.dp-elenco tbody tr td:nth-child(3) a');
-      const hDc = await href(p, '.dp-elenco tbody tr td:nth-child(7) a');
-      registro.controlla('chi può: numero e commesse collegati', SCHEDA.test(hD) && /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hDc), `${hD} · ${hDc}`);
+      // Una riga per fornitore (forma da PC, 30/12/2026): al massimo due collegamenti, il PDF compreso. Dove il numero apre
+      // la scheda la commessa è testo; nella riga che raccoglie più fatture il numero non c'è, e la commessa è collegata.
+      const righeDp = await p.$$eval('.dp-elenco tr.dp-riga, .dp-elenco tr.dp-sotto', x => x.map(r => ({
+        gruppo: r.classList.contains('dp-gruppata'),
+        numero: (r.querySelector('.dp-fattura a') || { getAttribute: () => '' }).getAttribute('href'),
+        commesse: [...r.querySelectorAll('td:nth-child(3) a')].map(a => a.getAttribute('href')),
+        comandi: r.querySelectorAll('a, .dp-copia').length })));
+      const conNumero = righeDp.filter(r => SCHEDA.test(r.numero));
+      registro.controlla('chi può: il numero apre la scheda, la commessa accanto è testo', conNumero.length > 0 && conNumero.every(r => !r.commesse.length), JSON.stringify(righeDp).slice(0, 400));
+      registro.controlla('nessuna riga con più di due collegamenti; dove il numero non c\'è la commessa porta al cantiere', righeDp.every(r => r.comandi <= 2)
+        && righeDp.filter(r => !r.numero).every(r => r.commesse.every(h => /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(h))), JSON.stringify(righeDp.filter(r => !r.numero)).slice(0, 400));
       const R = await dispositivo('Paola Riva');
       await vai(R.pagina, '#/da-pagare', '.dp-elenco');
       registro.controlla('la contabilità vede testo', await R.pagina.$$eval('.dp-elenco tbody tr', x => x.length).catch(() => 0) > 0 && await R.pagina.$$eval('.dp-elenco a', x => x.length) === 0);

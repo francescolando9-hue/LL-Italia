@@ -19,7 +19,7 @@
 //  10  con l'elenco su «da fare» la fattura decisa da un altro resta nell'elenco finché c'è il suo avviso (rosso su 381c6ae);
 //  11  la codifica che si sta scrivendo sulla fattura aperta resta, se di quella cambia solo la decisione (rosso su 381c6ae).
 const aiuto = require('./aiuto');
-const { creaPagina } = require('./pagina-giro-fatture');
+const { creaPagina, scegliFiltro } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 64; // +64 app, +65 funzioni
 const attesa = ms => new Promise(r => setTimeout(r, ms));
@@ -47,7 +47,7 @@ module.exports = {
       await p.waitForSelector('#gf-autorizza:not([disabled])', { timeout: 15000 });
     };
     // L'elenco parte da «da fare»: una fattura decisa si vede solo con «Tutte».
-    const tutte = ({ p }) => p.selectOption('#gf-filtro', 'tutte');
+    const tutte = ({ p }) => scegliFiltro(p, '#gf-filtro', 'tutte');
     const rinvia = async ({ p }) => {
       await p.keyboard.press('r');
       await p.waitForSelector('#gf-testo');
