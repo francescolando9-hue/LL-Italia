@@ -41,12 +41,13 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
 export const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
 
 // --- Cosa si vede fra i materiali arrivati, e la bolla di una riga --------------------
-// Francesco, 29/12/2026: trasporti e lavorazioni «io lì non le voglio vedere». Si guarda la
+// Francesco, 29/12/2026: trasporti e lavorazioni «io lì non le voglio vedere»; il 30/12/2026
+// anche i noleggi («togli solo i noli»). Imballi e pedane sono Materiale e restano. Si guarda la
 // `Natura` del carico, mai il testo dell'articolo. Senza `Natura` (la lista, le funzioni di
 // prima) o con un valore che non si conosce la riga si vede. Nella bolla le righe si vedono
 // tutte: questo filtro lì non passa.
-export const PRESTAZIONE = 'Prestazione';
-export const eMateriale = c => c.natura !== PRESTAZIONE;
+const NON_MATERIALI = new Set(['Prestazione', 'Nolo']);
+export const eMateriale = c => !NON_MATERIALI.has(c.natura);
 
 // La chiave di un carico che non ha mai avuto una foto (la scrive il Magazzino).
 export const senzaFoto = c => String(c.idClient || '').startsWith('SenzaFoto-');
@@ -55,7 +56,7 @@ const perChiave = bolle => new Map(bolle.filter(b => b.idClient).map(b => [b.idC
 // Le foto della bolla di un carico. Una bolla può stare su più foto: le sue righe hanno chiavi
 // diverse, stesso fornitore, numero e giorno. Si parte sempre dalla chiave della riga e si
 // aggiungono le sorelle; per numero da solo non si cerca mai (due fornitori possono averlo
-// uguale). `carichi` sono tutti, prestazioni comprese: una foto può avere solo quelle.
+// uguale). `carichi` sono tutti, prestazioni e noleggi compresi: una foto può avere solo quelli.
 // Restituisce carico → { foto: [bolla…, dalla prima scattata], mancanti: chiavi non lette }.
 export function fotoDelleBolle({ carichi = [], bolle = [] }) {
   const lette = perChiave(bolle);
@@ -114,7 +115,7 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   const blocco = (nome, id) => {
     const chiave = chiaveTesto(nome) || '';
     if (!blocchi.has(chiave)) {
-      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), ids: new Set(), materiali: new Map(), prestazioni: 0, ordini: [], bolle: new Map() });
+      blocchi.set(chiave, { nome: String(nome || '').trim() || SENZA_FORNITORE, senzaNome: !chiaveTesto(nome), ids: new Set(), materiali: new Map(), nonMateriali: 0, ordini: [], bolle: new Map() });
     }
     if (id) blocchi.get(chiave).ids.add(id);
     return blocchi.get(chiave);
@@ -136,9 +137,9 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
   };
   for (const c of carichi) {
     const b = blocco(c.fornitore, c.idFornitore);
-    // Una prestazione non è un materiale arrivato, ma la sua bolla resta fra quelle del fornitore.
+    // Una prestazione o un noleggio non è un materiale arrivato, ma la sua bolla resta fra quelle del fornitore.
     if (eMateriale(c)) contaMateriale(b, c);
-    else b.prestazioni += 1;
+    else b.nonMateriali += 1;
     // La bolla: per chiave della foto, o almeno per numero.
     const kb = c.idClient ? `id:${c.idClient}` : (c.bolla ? `n:${c.bolla}` : '');
     if (kb) {
@@ -157,7 +158,7 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
     ids: [...b.ids],
     materiali: [...b.materiali.values()].sort((x, y) => x.articolo.localeCompare(y.articolo, 'it', { numeric: true })),
     // Deciso qui, su tutti i carichi: con una ricerca i materiali in vista possono essere zero.
-    soloPrestazioni: b.materiali.size === 0 && b.prestazioni > 0,
+    soloPrestazioni: b.materiali.size === 0 && b.nonMateriali > 0,
     ordini: b.ordini.sort(perSettimana),
     bolle: [...b.bolle.values()].sort((x, y) => (y.arrivato || '').localeCompare(x.arrivato || '') || String(x.numero).localeCompare(String(y.numero), 'it', { numeric: true })),
   })).sort((x, y) => (x.senzaNome - y.senzaNome) || x.nome.localeCompare(y.nome, 'it', { sensitivity: 'base', numeric: true }));
@@ -277,8 +278,8 @@ export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
 }
 
 // --- Il disegno --------------------------------------------------------------------
-// Un fornitore che ha solo prestazioni: «niente di arrivato» sarebbe falso.
-export const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti o lavorazioni';
+// Un fornitore che ha solo prestazioni o noleggi: «niente di arrivato» sarebbe falso.
+export const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti, lavorazioni o noleggi';
 export const NIENTE_ARRIVATO = 'Non risulta arrivato niente da questo fornitore.';
 export const NESSUN_ORDINE = 'Nessun ordine aperto con questo fornitore.';
 // Il vuoto fatto dalla ricerca: il fornitore ne ha `n` e nessuno corrisponde.
