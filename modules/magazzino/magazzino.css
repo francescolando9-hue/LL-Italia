@@ -371,3 +371,85 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 @media (any-pointer: coarse) {
   .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-vie .mg-pf-bolla, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
 }
+
+/* «Arrivato» letto in due modi (Designer, 30/12/2026): «Per data» e «Per materiale». */
+.mg-linguette { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 12px; border-bottom: 1px solid var(--app-bordo-scheda); }
+.mg-linguetta { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 20px; box-sizing: border-box; border-bottom: 2px solid transparent; font-size: 17px; color: var(--app-testo); text-decoration: none; white-space: nowrap; }
+.mg-linguetta[aria-current="page"] { background: var(--app-tenue); border-bottom-color: var(--app-bordo-azione); font-weight: 600; }
+.mg-linguetta:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-filtro.mg-acceso, .btn.mg-acceso { border-color: var(--app-bordo-azione); background-color: var(--app-tenue); }
+.mg-mat-cerca { display: flex; gap: 8px; margin-bottom: 8px; }
+.mg-mat-cerca > .mg-filtro { flex: 1 1 0; width: auto; }
+.mg-mat-tasto { flex: none; width: auto; min-height: 56px; margin: 0; padding: 0 14px; white-space: nowrap; }
+.mg-mat-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.mg-mat-due[hidden] { display: none; }
+.mg-mat-due > .mg-filtro { width: auto; }
+.mg-mat-frase { margin: 0 0 8px; font-size: 15px; line-height: 1.4; color: var(--app-testo); }
+.mg-mat-accesi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.mg-mat-acceso { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 6px 14px; border: 2px solid var(--app-bordo-azione); border-radius: 14px; box-sizing: border-box; background: var(--app-tenue); color: var(--app-testo); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.mg-mat-acceso:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: 2px; }
+.mg-mat-conto { font-size: 15px; color: var(--app-testo-2); }
+.mg-mat-accesi .btn, .mg-mat-comandi .btn { width: auto; margin: 0; }
+.mg-mat-comandi { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.mg-mat-info { margin: 0; padding: 16px; border-radius: 14px; background: var(--app-tenue); font-weight: 600; line-height: 1.5; color: var(--app-testo); }
+.mg-mat-via { display: inline-flex; align-items: center; min-height: 44px; margin: -11px 0; color: var(--blu); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.mg-mat-via:hover { text-decoration: underline; }
+.mg-mat-piede { margin: 0; padding: 16px; text-align: center; font-size: 15px; color: var(--app-testo-2); }
+.mg-mat-n { font-weight: 400; color: var(--app-testo-2); }
+/* Date e quantità non si spezzano; un avviso sta sotto, più piccolo. */
+.mg-mat-q, .mg-mat-data { white-space: nowrap; }
+.mg-mat-forte { font-weight: 600; }
+.mg-mat-senza-q { font-weight: 400; color: var(--app-testo-2); }
+.mg-mat-avviso { display: block; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--app-testo-2); }
+.mg-mat-incompleto { font-weight: 600; color: var(--app-attesa-testo, var(--app-testo)); }
+/* Telefono: la descrizione sempre intera (due lastre possono differire solo in fondo), un avviso; la riga si apre sulle consegne. */
+.mg-mat-voce { position: relative; }
+.mg-mat-voce + .mg-mat-voce { border-top: 1px solid var(--app-divisorio); }
+.mg-mat-voce + .mg-gruppo-testa { border-top: 1px solid var(--app-divisorio); }
+.mg-mat-voce.mg-aperta .mg-va-apri { transform: rotate(90deg); }
+.mg-mat-riga { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mg-mat-riga > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mg-mat-riga > .mg-mat-q { flex: none; }
+.mg-mat-dentro { padding: 0 16px 8px; }
+.mg-mat-consegna { border-top: 1px solid var(--app-divisorio); padding: 8px 0; }
+.mg-mat-consegna > .mg-mat-riga { padding: 6px 0; }
+.mg-mat-consegna > .mg-mat-riga:first-child { align-items: center; padding: 0; }
+.mg-mat-consegna .mg-num-bolla { justify-content: flex-end; margin: 0; }
+/* Il punto resta in coda alla sua parte: a capo vanno parti intere. */
+.mg-mat-parti { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; }
+/* Da PC: la tabella di «Arrivato» con le sue colonne. Niente puntini: tutto va a capo. */
+@media (min-width: 1024px) {
+  .mg-linguette { display: inline-grid; margin-bottom: 0; }
+  /* Senza la riga dei filtri (attesa, errore, vuoto) lo stacco lo fanno loro. */
+  #mg-corpo > .mg-linguette { margin-bottom: 16px; }
+  .mg-mat-filtri .mg-pf-cerca { flex: 1 1 280px; min-width: 280px; }
+  .mg-mat-menu { flex: 0 1 280px; }
+  .mg-mat-avviso { font-size: 14px; }
+}
+.mg-mat-c-codice { width: 12%; }
+.mg-mat-c-fornitore { width: 15%; }
+.mg-mat-c-q { width: 19%; }
+.mg-mat-c-consegne { width: 13%; }
+.mg-mat-c-ultima { width: 112px; }
+.mg-materiali > tbody > tr.mg-arr-riga > td { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
+.mg-materiali > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+/* Una consegna sola: «1 · n. 101 ›» di seguito. Senza collegamento la frase sta sotto il numero, senza
+   il punto in fondo alla riga: vale per tutte le bolle di queste tabelle. */
+.mg-materiali .mg-num-punto { display: none; }
+.mg-materiali .mg-num-frase { display: block; }
+.mg-mat-una > .mg-num-bolla { display: inline; margin: 0; font-size: inherit; }
+.mg-mat-una > .mg-num-bolla > span { padding: 0; }
+.mg-mat-una > .mg-num-bolla > a { margin: -10px 0; }
+.mg-mat-una > .mg-num-bolla > a + a { margin-left: 12px; }
+.mg-mat-una > .mg-num-bolla > a ~ span { display: block; }
+.mg-tabella tr.mg-mat-sotto > th { height: 40px; padding: 0 20px; text-align: left; border-bottom: 1px solid var(--app-divisorio); }
+.mg-mat-righe { max-width: 1040px; }
+.mg-tabella .mg-mat-righe td { border-bottom: 1px solid var(--app-divisorio); overflow-wrap: break-word; }
+.mg-tabella .mg-mat-righe td .mg-num-bolla a { white-space: nowrap; }
+.mg-mat-righe .mg-mat-avviso { display: inline-block; }
+.mg-mat-righe td > .mg-num-bolla { margin: -8px 0; }
+@media (any-pointer: coarse) {
+  .mg-mat-acceso, .mg-mat-accesi .btn, .mg-mat-comandi .btn, .mg-materiali .mg-ordina { min-height: 56px; }
+  .mg-mat-via { min-height: 56px; margin: -17px 0; }
+  .mg-mat-una > .mg-num-bolla > a { margin: -16px 0; }
+}

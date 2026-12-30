@@ -134,7 +134,8 @@ module.exports = {
     await f.click('.mg-ordina[data-chiave="fornitore"]');
     const nomi = await f.$$eval('tr.mg-arr-riga td:nth-child(2)', x => x.map(c => c.textContent));
     registro.controlla('l\'ordine per fornitore dalle intestazioni', nomi.join('|') === [...nomi].sort((a, b) => a.localeCompare(b, 'it')).join('|'), nomi.join('|'));
-    registro.controlla('la scritta sugli arrivi sta al piede', (await testo(f, '.mg-arr-piede')).startsWith('Solo gli arrivi: le uscite non sono contate.'));
+    registro.controlla('la scritta sugli arrivi sta sopra la tabella, il piede dice solo l\'ora',
+      (await testo(f, '.mg-pf-filtri + #mg-scritta-arrivato')).startsWith('È il materiale arrivato, non la giacenza') && (await testo(f, '.mg-piede')).startsWith('Elenco aggiornato alle'));
     stato.archivio = 'database';
 
     registro.titolo('5 Al telefono niente cambia');

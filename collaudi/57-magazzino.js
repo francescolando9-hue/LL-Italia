@@ -282,8 +282,8 @@ module.exports = {
     orologioServer = PRIMA;
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr, .mg-vuoto');
     const scrittaPrima = await testo(f, '#mg-scritta-arrivato');
-    registro.controlla('il 09/12: le righe, non l\'attesa, e sopra «Solo gli arrivi: le uscite non sono contate.»',
-      (await conta(f, '.mg-tabella tbody tr')) === 6 && (await conta(f, '.mg-vuoto')) === 0 && scrittaPrima === 'Solo gli arrivi: le uscite non sono contate.', scrittaPrima);
+    registro.controlla('il 09/12: le righe, non l\'attesa, e sopra «È il materiale arrivato, non la giacenza…»',
+      (await conta(f, '.mg-tabella tbody tr')) === 6 && (await conta(f, '.mg-vuoto')) === 0 && scrittaPrima === 'È il materiale arrivato, non la giacenza: ciò che è stato usato, reso o spostato non è tolto.', scrittaPrima);
     registro.controlla('e Carichi è stata letta', finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length >= 1);
     orologioServer = DOPO;
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
@@ -291,10 +291,10 @@ module.exports = {
     const sopra = await f.evaluate(() => {
       const s = document.querySelector('#mg-scritta-arrivato');
       const t = document.querySelector('.mg-tabella');
-      // Da PC, dal 30/12/2026, la scritta sta al piede della tabella.
-      return Boolean(s && t && (t.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING));
+      // Dal 30/12/2026 la scritta sta di nuovo in testa, nelle due viste (decisione del Designer).
+      return Boolean(s && t && (t.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_PRECEDING));
     });
-    registro.controlla('il 10/12: 6 righe con la scritta al piede', nCarichi === 6 && sopra, `${nCarichi}, al piede ${sopra}`);
+    registro.controlla('il 10/12: 6 righe con la scritta in testa', nCarichi === 6 && sopra, `${nCarichi}, in testa ${sopra}`);
     registro.controlla('una sola «da confermare»', (await conta(f, '.mg-tabella .mg-da-confermare')) === 1);
     await vai(L, '#/magazzino/MNG/arrivato', '.mg-righe .mg-riga');
     registro.controlla('al telefono 6 righe divise per giorno', (await conta(l, '.mg-righe .mg-riga')) === 6 && (await conta(l, '.mg-gruppo-testa')) >= 2);

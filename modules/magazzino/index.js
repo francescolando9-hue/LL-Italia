@@ -17,7 +17,9 @@
 //                                     scritta che le uscite non si contano: la
 //                                     giacenza non c'è (`Scarichi` è ferma). Da
 //                                     PC una riga per bolla, che si apre sugli
-//                                     articoli, e un campo di ricerca
+//                                     articoli, e un campo di ricerca.
+//                                     Con `?per=materiale` le quantità sommate
+//                                     (materiali.js, materiali-vista.js)
 //
 // Serve un dispositivo registrato: la funzione vuole la firma. Le risposte
 // vivono solo nella vista (niente copie); senza rete, «Serve la connessione».
@@ -32,11 +34,13 @@ import { assicuraStileFoto, apriVisore } from '../../core/foto-vista.js';
 import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
-  eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi, bollaHref, ordineHref, fornitoreHtml,
-  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale,
+  eMateriale, senzaFoto, fotoDelleBolle, numeroDi, bollaHref, ordineHref, fornitoreHtml,
+  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana,
 } from './fornitori.js';
+import { SCRITTA_ARRIVATO, VUOTO, SOLO_PRESTAZIONI_ARRIVATE, nonDisponibili } from './materiali.js';
+import { disegnaMateriali, avvisoNonDisponibili } from './materiali-vista.js';
 
-export { giornoDiRoma };
+export { giornoDiRoma, piana, SCRITTA_ARRIVATO };
 
 const ROTTA = '#/magazzino';
 // «Per fornitore» per prima: è quella con cui si apre il cantiere (consegna
@@ -48,9 +52,11 @@ export const VISTE = [
   { id: 'ordini', titolo: 'Ordini aperti' },
   { id: 'arrivato', titolo: 'Arrivato' },
 ];
-// La scritta della vista «Arrivato» (consegna §B: «con la scritta che non
-// tiene conto delle uscite»). Testo del Designer, 09/12/2026: una riga.
-export const SCRITTA_ARRIVATO = 'Solo gli arrivi: le uscite non sono contate.';
+// «Arrivato» letto in due modi (Designer, 30/12/2026). Si apre su «Per data»; «Per materiale» ha il
+// suo indirizzo, così «Indietro» torna alla vista da cui si è partiti.
+export const VISTE_ARRIVATO = [{ id: 'data', titolo: 'Per data', coda: '' }, { id: 'materiale', titolo: 'Per materiale', coda: '?per=materiale' }];
+const arrivatoHref = (cod, v) => `${ROTTA}/${encodeURIComponent(cod)}/arrivato${v.coda}`;
+const linguetteArrivato = (cod, quale) => `<nav class="mg-linguette" aria-label="Come leggere gli arrivi">${VISTE_ARRIVATO.map(v => `<a href="${arrivatoHref(cod, v)}" class="mg-linguetta"${v.id === quale ? ' aria-current="page"' : ''}>${v.titolo}</a>`).join('')}</nav>`;
 export const FRASE_SENZA_REGISTRAZIONE = 'Il Magazzino si legge da un dispositivo registrato: registralo dalle Impostazioni.';
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -229,11 +235,14 @@ function vista(el, sotto, parametri) {
       </div>
       <div id="mg-corpo" aria-live="polite"><p class="mg-attesa">Sto leggendo…</p></div>
     </div>`;
-  el.querySelector('#mg-cantiere').addEventListener('change', ev => naviga(`${ROTTA}/${encodeURIComponent(ev.target.value)}/${quale}`));
+  const per = quale !== 'arrivato' ? null : VISTE_ARRIVATO.find(v => v.id === (parametri && parametri.get('per'))) || VISTE_ARRIVATO[0];
+  el.querySelector('#mg-cantiere').addEventListener('change', ev => naviga(per ? arrivatoHref(ev.target.value, per) : `${ROTTA}/${encodeURIComponent(ev.target.value)}/${quale}`));
   const corpo = el.querySelector('#mg-corpo');
   const ritorno = creaRitorno(el, corpo, pc);
+  // Le due viste di «Arrivato» restano a portata anche mentre si legge e dopo un errore.
+  const linguette = per ? linguetteArrivato(cod, per.id) : '';
   const carica = async () => {
-    corpo.innerHTML = '<p class="mg-attesa">Sto leggendo…</p>';
+    corpo.innerHTML = `${linguette}<p class="mg-attesa">Sto leggendo…</p>`;
     try {
       if (quale === 'fornitori') {
         // Le tre azioni di sempre, insieme: i blocchi si fanno qui.
@@ -247,7 +256,8 @@ function vista(el, sotto, parametri) {
         ritorno.riporta();
         return;
       }
-      const dati = await chiama(quale, { commessa: cod });
+      const perMateriale = Boolean(per) && per.id === 'materiale';
+      const dati = await chiama(perMateriale ? 'materiali' : quale, { commessa: cod });
       if (!ancora()) return;
       if (quale === 'bolle' || quale === 'ordini') {
         // Dalla 0.64.0 (M1): bolla ↔ ordine. Prima si disegna la vista, poi si
@@ -269,16 +279,24 @@ function vista(el, sotto, parametri) {
       }
       // Prima l'elenco, che non aspetta le bolle; poi i collegamenti dei numeri. Se nessuna
       // riga in vista ha una foto da cercare, le bolle non si leggono.
-      const collega = disegnaArrivato(corpo, dati, pc, cod, ritorno);
+      const collega = perMateriale
+        ? disegnaMateriali(corpo, dati, { pc, commessa: cod, ritorno, linguette, perData: arrivatoHref(cod, VISTE_ARRIVATO[0]), ora: oraIt(dati.letto) })
+        : disegnaArrivato(corpo, dati, pc, cod, ritorno, linguette);
       ritorno.riporta();
       if (!collega) return;
       const b = await chiama('bolle', { commessa: cod }).catch(() => null);
       if (!ancora()) return;
       collega(b);
+      if (!b) corpo.querySelector('#mg-arrivato-avviso').innerHTML = `<p class="mg-scritta" id="mg-bolle-non-lette">${e(FRASI_ARRIVATO.bolleNonLette)}</p>`;
       ritorno.riporta();
     } catch (err) {
       if (!ancora()) return;
-      corpo.innerHTML = avvisoErrore(err, true);
+      if (per && per.id === 'materiale' && nonDisponibili(err)) {
+        const caso = { caso: 'materiali_non_disponibili' };
+        corpo.innerHTML = `${linguette}${avvisoNonDisponibili(fraseDi(caso), arrivatoHref(cod, VISTE_ARRIVATO[0]))}`;
+        return;
+      }
+      corpo.innerHTML = `${linguette}${avvisoErrore(err, true)}`;
       const riprova = corpo.querySelector('.mg-riprova');
       if (riprova) riprova.addEventListener('click', carica);
     }
@@ -1304,8 +1322,8 @@ function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
 // --- Arrivato in cantiere (M6) -----------------------------------------------------
 // I testi vanno al Designer prima del rilascio.
 export const FRASI_ARRIVATO = {
-  vuoto: 'Ancora niente di arrivato in questo cantiere.',
-  soloPrestazioni: 'Nessun materiale arrivato in questo cantiere: finora solo trasporti, lavorazioni o noleggi.',
+  vuoto: VUOTO,
+  soloPrestazioni: SOLO_PRESTAZIONI_ARRIVATE,
   bolleNonLette: 'Le bolle non si leggono adesso: per aprirle dal numero riapri la pagina.',
   // Da PC (30/12/2026): la ricerca e il conto delle bolle.
   cerca: 'Articolo, fornitore o bolla',
@@ -1314,8 +1332,6 @@ export const FRASI_ARRIVATO = {
   nessunMateriale: cercato => `Nessun materiale arrivato con «${cercato}».`,
   conto: (viste, tutte, cercando) => `${cercando ? `${viste} di ` : ''}${tutte} ${tutte === 1 ? 'bolla' : 'bolle'}`,
 };
-// Senza maiuscole e accenti: «caffe» trova «Caffè».
-export const piana = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it');
 // Le righe arrivate raccolte per bolla, nell'ordine in cui arrivano. Le foto diverse di una
 // stessa bolla hanno chiavi diverse ma stesso fornitore, numero e giorno (lo stesso criterio di
 // `fotoDelleBolle`): stanno in una riga sola. Se manca uno dei tre, vale la chiave della foto.
@@ -1346,57 +1362,38 @@ export function perBolle(carichi) {
   });
 }
 // Restituisce la funzione che mette i collegamenti ai numeri, o null se non servono.
-function disegnaArrivato(corpo, dati, pc, commessa, ritorno) {
+function disegnaArrivato(corpo, dati, pc, commessa, ritorno, linguette) {
   const scritta = `<p class="mg-scritta" id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</p>`;
   const tutti = dati.carichi || [];
   const carichi = tutti.filter(eMateriale).map(c => ({ ...c, faseTesto: fase(c.fase) }));
   if (carichi.length === 0) {
-    corpo.innerHTML = `${scritta}${vuotoNeutro(tutti.length ? FRASI_ARRIVATO.soloPrestazioni : FRASI_ARRIVATO.vuoto)}`;
+    corpo.innerHTML = `${linguette}${scritta}${vuotoNeutro(tutti.length ? FRASI_ARRIVATO.soloPrestazioni : FRASI_ARRIVATO.vuoto)}`;
     return null;
   }
   const bolle = pc ? perBolle(carichi) : [];
-  // Da PC la scritta sta al piede della tabella e in testa c'è la ricerca.
   corpo.innerHTML = pc
-    ? `<div class="mg-pf-filtri mg-arr-filtri">
+    ? `<div class="mg-pf-filtri mg-arr-filtri">${linguette}
       <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
         <input type="search" id="mg-arr-cerca" placeholder="${e(FRASI_ARRIVATO.cerca)}" aria-label="Cerca articolo, fornitore o bolla" autocomplete="off" enterkeyhint="search"></label>
       <span class="mg-arr-conto" id="mg-arr-conto" role="status"></span>
-    </div><div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`
-    : `${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`;
+    </div>${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`
+    : `${linguette}${scritta}<div id="mg-arrivato-avviso"></div><div id="mg-arrivato-elenco"></div>`;
   const posto = corpo.querySelector('#mg-arrivato-elenco');
   // Il numero della bolla: testo finché le bolle non sono lette, poi un collegamento per foto.
-  let fotoDi = null;
-  let troncate = false;
-  const numeroBolla = c => {
-    const chiave = Boolean(c.idClient);
-    if (!c.bolla && !chiave) return pc ? '—' : '';
-    const scritto = `${pc ? '' : 'bolla '}${c.bolla ? numeroDi(c.bolla) : 'senza numero'}`;
-    // La frase non si spezza: se non sta sulla riga va a capo intera, dopo «·».
-    const conFrase = frase => `<span>${e(scritto)} · <span class="mg-num-frase">${e(frase)}</span></span>`;
-    if (senzaFoto(c)) return conFrase(FRASI_SENZA_COLLEGAMENTO.senzaFoto);
-    if (!chiave || !fotoDi) return `<span>${e(scritto)}</span>`;
-    const { foto, mancanti } = fotoDi(c);
-    if (foto.length === 0) return conFrase(troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
-    return foto.map((b, i) => {
-      const testo = i > 0 ? `foto ${i + 1}` : `${scritto}${foto.length > 1 ? ' · foto 1' : ''}`;
-      return `<a href="${bollaHref(commessa, b)}" data-apre-bolla="${b.id}" aria-label="Apri la bolla: ${e(i > 0 ? `${scritto}, ${testo}` : testo)}">${e(testo)} ›</a>`;
-    }).join('') + (mancanti ? `<span>${e(FRASI_SENZA_COLLEGAMENTO.altre(mancanti, troncate))}</span>` : '');
-  };
+  const bolleLette = { commessa, prefisso: pc ? '' : 'bolla ', vuoto: pc ? '—' : '', fotoDi: null, troncate: false };
+  const scritto = c => numeroBolla(c, bolleLette);
   const postoNumero = (c, id = c.id) => {
-    const dentro = numeroBolla(c);
+    const dentro = scritto(c);
     return dentro ? `<span class="mg-num-bolla" data-num-bolla="${id}">${dentro}</span>` : '';
   };
   // Riceve la risposta delle bolle, o null se non si sono lette. Cambia solo i numeri: l'elenco
   // resta dov'è, con il suo ordine.
   const collega = risposta => {
-    if (!risposta) {
-      corpo.querySelector('#mg-arrivato-avviso').innerHTML = `<p class="mg-scritta" id="mg-bolle-non-lette">${e(FRASI_ARRIVATO.bolleNonLette)}</p>`;
-      return;
-    }
-    fotoDi = fotoDelleBolle({ carichi: tutti, bolle: risposta.bolle || [] });
-    troncate = Boolean(risposta.troncato);
+    if (!risposta) return;
+    bolleLette.fotoDi = fotoDelleBolle({ carichi: tutti, bolle: risposta.bolle || [] });
+    bolleLette.troncate = Boolean(risposta.troncato);
     const perId = new Map(pc ? bolle.map(b => [String(b.id), b.dellaFoto]) : carichi.map(c => [String(c.id), c]));
-    posto.querySelectorAll('[data-num-bolla]').forEach(x => { x.innerHTML = numeroBolla(perId.get(x.dataset.numBolla)); });
+    posto.querySelectorAll('[data-num-bolla]').forEach(x => { x.innerHTML = scritto(perId.get(x.dataset.numBolla)); });
   };
   const serve = carichi.some(c => c.idClient && !senzaFoto(c)) ? collega : null;
   // Al telefono il fornitore è testo: collegato, la riga cresceva di 31 px (Designer, 30/12/2026). Ci si
@@ -1471,8 +1468,7 @@ function tabellaArrivi(corpo, dati, bolle, quanti, postoNumero, commessa, ritorn
   const disegna = () => {
     const viste = bolle.filter(passa);
     corpo.querySelector('#mg-arr-conto').textContent = FRASI_ARRIVATO.conto(viste.length, bolle.length, Boolean(cercato));
-    const ora = oraIt(dati.letto);
-    const fondo = `<div class="mg-piede mg-arr-piede"><span id="mg-scritta-arrivato">${e(SCRITTA_ARRIVATO)}</span>${ora ? ` · Elenco aggiornato alle ${ora}` : ''}${dati.troncato ? ` · Sono i ${quanti} carichi più recenti: gli altri non si mostrano.` : ''}</div>`;
+    const fondo = piede(dati, quanti, 'carichi');
     posto.innerHTML = `<section class="mg-scheda">${viste.length
       ? `<div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi">
       <colgroup><col class="mg-c-data"><col class="mg-c-fornitore"><col class="mg-c-bolla"><col class="mg-c-cosa"><col class="mg-c-fase"><col class="mg-c-apri"></colgroup>
