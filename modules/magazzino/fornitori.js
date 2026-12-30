@@ -38,6 +38,8 @@ const numero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.forma
 const dataIt = g => (/^\d{4}-\d{2}-\d{2}/.test(String(g || '')) ? `${g.slice(8, 10)}/${g.slice(5, 7)}/${g.slice(0, 4)}` : '');
 const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+// Senza maiuscole e accenti: «caffe» trova «Caffè».
+export const piana = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it');
 export const chiaveTesto = s => String(s || '').trim().toLocaleLowerCase('it');
 
 // --- Cosa si vede fra i materiali arrivati, e la bolla di una riga --------------------
@@ -89,6 +91,24 @@ export const FRASI_SENZA_COLLEGAMENTO = {
 };
 // «n. 100»: fra «n.» e il numero lo spazio non va a capo.
 export const numeroDi = n => `n.\u00a0${n}`;
+
+// Il numero della bolla di una riga, nelle due viste di «Arrivato»: testo finché le bolle non sono
+// lette (`fotoDi` manca), poi un collegamento per foto. `vuoto`: quando la riga non ha né numero né chiave.
+export function numeroBolla(c, { commessa, prefisso = '', vuoto = '', fotoDi = null, troncate = false }) {
+  const chiave = Boolean(c.idClient);
+  if (!c.bolla && !chiave) return vuoto;
+  const scritto = `${prefisso}${c.bolla ? numeroDi(c.bolla) : 'senza numero'}`;
+  // La frase non si spezza: se non sta sulla riga va a capo intera, dopo «·».
+  const conFrase = frase => `<span>${e(scritto)} · <span class="mg-num-frase">${e(frase)}</span></span>`;
+  if (senzaFoto(c)) return conFrase(FRASI_SENZA_COLLEGAMENTO.senzaFoto);
+  if (!chiave || !fotoDi) return `<span>${e(scritto)}</span>`;
+  const { foto, mancanti } = fotoDi(c);
+  if (foto.length === 0) return conFrase(troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
+  return foto.map((b, i) => {
+    const testo = i > 0 ? `foto ${i + 1}` : `${scritto}${foto.length > 1 ? ' · foto 1' : ''}`;
+    return `<a href="${bollaHref(commessa, b)}" data-apre-bolla="${b.id}" aria-label="Apri la bolla: ${e(i > 0 ? `${scritto}, ${testo}` : testo)}">${e(testo)} ›</a>`;
+  }).join('') + (mancanti ? `<span>${e(FRASI_SENZA_COLLEGAMENTO.altre(mancanti, troncate))}</span>` : '');
+}
 
 // Il lunedì della settimana di un giorno «AAAA-MM-GG» ('' se non è un giorno).
 export function lunediDi(giorno) {
