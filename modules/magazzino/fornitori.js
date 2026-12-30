@@ -20,6 +20,7 @@
 // nella vista). Le bolle non hanno il fornitore: si legano ai carichi con la
 // chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
 import { scappaHtml } from '../../core/impostazioni.js';
+import { paginaFornitore } from '../../core/pagina-fornitore.js';
 import { pillolaStato } from './stati.js';
 
 const e = scappaHtml;
@@ -29,8 +30,9 @@ const e = scappaHtml;
 const via = (commessa, vista, chiave, id) => `#/magazzino/${encodeURIComponent(commessa)}/${vista}?${chiave}=${id}`;
 export const bollaHref = (commessa, b) => via(commessa, 'bolle', 'bolla', b.id);
 export const ordineHref = (commessa, o) => via(commessa, 'ordini', 'ordine', o.id);
+// Il nome apre la pagina «Fornitore» a chi ha almeno due dei suoi moduli; agli altri il Magazzino di sempre.
 export const fornitoreHtml = (commessa, nome, id) => (id
-  ? `<a class="mg-vai-fornitore" href="${via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)} ›</a>` : e(nome));
+  ? `<a class="mg-vai-fornitore" href="${paginaFornitore(id) || via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)} ›</a>` : e(nome));
 export const SENZA_FORNITORE = 'Fornitore non indicato';
 export const SENZA_SETTIMANA = 'senza';
 const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
@@ -78,6 +80,36 @@ export function fotoDelleBolle({ carichi = [], bolle = [] }) {
       .sort((x, y) => String(x.scattata || '').localeCompare(String(y.scattata || '')) || x.id - y.id);
     return { foto, mancanti: chiavi.length - foto.length };
   };
+}
+
+// Le righe arrivate raccolte per bolla, nell'ordine in cui arrivano. Le foto diverse di una
+// stessa bolla hanno chiavi diverse ma stesso fornitore, numero e giorno (lo stesso criterio di
+// `fotoDelleBolle`): stanno in una riga sola. Se manca uno dei tre, vale la chiave della foto.
+export function perBolle(carichi) {
+  const gruppi = new Map();
+  for (const c of carichi) {
+    const terna = JSON.stringify([piana(c.fornitore).trim(), piana(c.bolla).trim(), String(c.arrivato || '').slice(0, 10)]);
+    const intera = c.fornitore && c.bolla && c.arrivato && !senzaFoto(c);
+    const chiave = intera || !c.idClient ? `t:${terna}` : `id:${c.idClient}`;
+    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
+    gruppi.get(chiave).push(c);
+  }
+  return [...gruppi.values()].map(righe => {
+    const fasi = [...new Set(righe.map(c => c.faseTesto).filter(Boolean))];
+    return {
+      id: righe[0].id,
+      righe,
+      // La riga da cui si leggono numero e foto: la prima con la chiave di una foto.
+      dellaFoto: righe.find(c => c.idClient && !senzaFoto(c)) || righe.find(c => c.bolla) || righe[0],
+      arrivato: righe[0].arrivato,
+      fornitore: righe[0].fornitore,
+      idFornitore: righe.find(c => c.idFornitore)?.idFornitore || 0,
+      numero: righe.find(c => c.bolla)?.bolla || '',
+      fasi: fasi.length,
+      faseTesto: fasi.length > 1 ? `${fasi.length} fasi` : (fasi[0] || ''),
+      daConfermare: righe.some(c => c.daConfermare),
+    };
+  });
 }
 
 // Perché un numero di bolla non si apre: una frase per caso (testi del Designer, 29/12/2026).

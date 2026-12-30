@@ -59,6 +59,8 @@ export const FRASI = {
   archivio_non_configurato: 'L\'archivio dei carichi non è impostato bene: avvisa Francesco.',
   // L'azione `materiali` coi carichi ancora sulla lista, che non dà la natura.
   materiali_non_disponibili: 'I totali per materiale non sono ancora disponibili. Le singole righe sono in «Per data».',
+  // Un fornitore in tutti i cantieri (dalla 0.83.0).
+  fornitore_sconosciuto: 'Questo fornitore non è nell\'anagrafica.',
   // La foto della bolla (azione `foto`, dalla 0.66.7). I casi della foto hanno
   // già la loro frase in core/foto-server.js: si prendono da lì.
   bolla_sconosciuta: 'Questa bolla non si trova più: aggiorna l\'elenco.',

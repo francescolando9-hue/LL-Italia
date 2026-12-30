@@ -109,6 +109,9 @@ export const FRASI = {
   // dice se non ne trova nessuno o ne trova troppi, col testo cercato.
   fornitore_nessuno: 'Nessun fornitore con «{cercato}».',
   fornitore_troppi: 'Troppi fornitori con «{cercato}»: scrivi qualche lettera in più.',
+  // Il fornitore per numero (dalla 0.83.0), dalla pagina «Fornitore».
+  fornitore_sconosciuto: 'Questo fornitore non è nell\'anagrafica.',
+  anagrafica_non_letta: 'L\'elenco dei fornitori non si legge adesso. Riprova tra poco.',
   lista_campi_mancanti: 'L\'elenco delle fatture è cambiato e non si legge più: avvisa Francesco.',
   lista_soglia: 'La ricerca tocca troppe fatture insieme: aggiungi un cantiere o un fornitore.',
   lista_non_trovata: 'L\'elenco delle fatture non si trova: avvisa Francesco.',
@@ -294,3 +297,19 @@ export async function aggiornaStato() {
     throw e;
   }
 }
+
+// La ricerca. Per numero del fornitore si controlla che la risposta sia la sua: le funzioni di prima
+// non conoscono `idFornitore` e darebbero le fatture di tutti.
+export async function cercaFatture(parametri) {
+  const r = await chiama('cerca', parametri);
+  if (parametri.idFornitore && !(r.fornitore && r.fornitore.id === Number(parametri.idFornitore))) throw errore('anagrafica_non_letta');
+  return r;
+}
+
+// Il filtro per numero nel modulo della ricerca: il campo mostra il nome, e finché resta quello vale
+// il numero; appena si scrive altro si cerca il testo.
+export const filtroFornitore = (testo, filtri, nome) => (filtri && filtri.idFornitore && (!testo || testo === nome) && (testo || !nome)
+  ? { idFornitore: filtri.idFornitore } : testo ? { fornitore: testo } : {});
+// Una fattura su più cantieri: quando la ricerca ha guardato solo il principale (le funzioni di prima lo fanno sempre).
+export const FRASE_PRINCIPALE = 'Una fattura su più cantieri si trova sotto il cantiere principale.';
+export const soloPrincipale = (filtri, r) => Boolean(filtri && filtri.cantiere && r && r.soloPrincipale !== false);

@@ -4,8 +4,8 @@
 //
 // Sopra i 1024 px la ricerca e i risultati stanno nella stessa pagina:
 //   - in alto la fascia della ricerca: «Cantiere: …» e «Stato: …» col segno ▾,
-//     il campo «Fornitore» (almeno 3 lettere), «Cerca» pieno blu; sotto, «Una
-//     fattura su più cantieri si trova sotto il cantiere principale.»;
+//     il campo «Fornitore» (almeno 3 lettere), «Cerca» pieno blu; sotto, dopo una ricerca che ha
+//     guardato solo il cantiere principale, «Una fattura su più cantieri si trova sotto…»;
 //   - poi il conteggio e la riga su dove si aprono le fatture (dalla 0.56.0
 //     dipende dai link: `fraseApertura` in index.js);
 //   - poi la tabella: Fornitore (al massimo 34 ch), Numero, Data, Importo (a
@@ -100,8 +100,11 @@ export function fraseAggiornata(valore) {
 
 export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   // Dalla 0.58.1 le stesse scelte del telefono (servizio.js, STATI_FILTRO).
-  const stati = c.statiDelMenu(info);
+  const delMenu = c.statiDelMenu(info);
   let filtri = iniziali;
+  // Lo stato arrivato con l'indirizzo («Ancora da pagare», dalla pagina «Fornitore») si vede nel menù.
+  const stati = filtri && filtri.stato && !delMenu.includes(filtri.stato) ? [filtri.stato, ...delMenu] : delMenu;
+  let nomeCercato = ''; // il nome del fornitore cercato per numero, dalla risposta
   let righe = [];
   let ordine = ORDINE_INIZIALE;
   let aggiornata = null;
@@ -115,7 +118,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   const listaPerLaBarra = () => {
     const f = filtri || {};
     const cantiere = f.cantiere ? (c.CANTIERI.find(x => x.codice === f.cantiere) || {}).etichetta || f.cantiere : '';
-    const parti = [f.stato || 'tutti gli stati', cantiere || 'tutti i cantieri', f.fornitore ? `«${f.fornitore}»` : ''].filter(Boolean);
+    const parti = [f.stato || 'tutti gli stati', cantiere || 'tutti i cantieri', f.fornitore || nomeCercato ? `«${f.fornitore || nomeCercato}»` : ''].filter(Boolean);
     const breve = parti.join(' · ');
     return {
       breve: breve.charAt(0).toUpperCase() + breve.slice(1),
@@ -141,7 +144,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
           <input id="sf-fornitore" class="sf-pc-fornitore" type="search" autocomplete="off" aria-label="Fornitore" placeholder="Fornitore: almeno 3 lettere del nome" value="${c.scappaHtml((filtri && filtri.fornitore) || '')}">
           <button class="btn btn-primario sf-pc-cerca" id="sf-cerca" type="submit">Cerca</button>
         </div>
-        <p class="tenue sf-pc-nota">Una fattura su più cantieri si trova sotto il cantiere principale.</p>
+        <p class="tenue sf-pc-nota nascosto" id="sf-principale">${c.scappaHtml(c.FRASE_PRINCIPALE)}</p>
       </form>
       <div id="sf-esito"></div>
       <div id="sf-risultati" class="nascosto" aria-live="polite">
@@ -406,7 +409,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
           : `<a class="btn btn-secondario sf-apri" href="${c.scappaHtml(copia)}" target="_blank" rel="noopener noreferrer">Apri la fattura</a>`;
       return `
       <tr class="sf-pc-riga"${r.chiave ? ` data-chiave="${c.scappaHtml(r.chiave)}" data-i="${i}"` : ''}>
-        ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.scappaHtml(r.fornitore)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
+        ${cella('sf-col-fornitore', `${r.fornitore ? `<span class="sf-fornitore-testo">${c.nomeFornitore(r)}</span>` : T}<span class="sf-pc-sotto">${c.scappaHtml(r.numero || T)}${r.data ? ` · ${c.dataIt(r.data)}` : ''}</span>`)}
         ${cella('sf-col-numero', c.scappaHtml(r.numero || ''))}
         ${cella('sf-col-data', c.dataIt(r.data))}
         <td class="sf-col-totale">${c.cifra(r.totale)}</td>
@@ -447,8 +450,11 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     if (pulsante) pulsante.disabled = true;
     c.avviso(esito, '');
     try {
-      const r = await c.chiama('cerca', { ...filtri, ...(continua ? { continua } : {}) });
+      const r = await c.cercaFatture({ ...filtri, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
+      nomeCercato = filtri.idFornitore ? r.fornitore.nome : '';
+      if (nomeCercato && !continua) el.querySelector('#sf-fornitore').value = nomeCercato;
+      el.querySelector('#sf-principale').classList.toggle('nascosto', !c.soloPrincipale(filtri, r));
       righe = continua ? [...righe, ...r.righe] : [...r.righe];
       ceNeSonoAltre = Boolean(r.continua);
       if (!continua) aggiornata = r;
@@ -489,11 +495,12 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       c.avviso(esito, c.FRASI.fornitore_corto, 'attenzione');
       return;
     }
-    if (!cantiere && !stato && !fornitore) {
+    const nuovi = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...c.filtroFornitore(fornitore, filtri, nomeCercato) };
+    if (Object.keys(nuovi).length === 0) {
       c.avviso(esito, c.FRASI.filtro_mancante, 'attenzione');
       return;
     }
-    filtri = { ...(cantiere ? { cantiere } : {}), ...(stato ? { stato } : {}), ...(fornitore ? { fornitore } : {}) };
+    filtri = nuovi;
     // Una ricerca nuova chiude la fattura aperta: le righe cambiano.
     chiudiPdf();
     tornaA = 0;
