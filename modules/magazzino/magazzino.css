@@ -266,3 +266,40 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 
 /* «In ritardo» (Designer, n. 71 e 10): ambra, va guardato; bordo 2 px app-attesa, testo app-testo 15 semibold. */
 .mg-in-ritardo { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 10px; border: 2px solid var(--app-attesa); border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--app-testo); }
+
+/* «Arrivato» da PC (30/12/2026): una riga per bolla, alta circa 52, col solo filo sotto. */
+.mg-arr-filtri { align-items: center; }
+.mg-arr-filtri .mg-pf-cerca { min-width: 440px; }
+.mg-arr-conto { font-size: 15px; color: var(--app-testo-2); }
+.mg-arrivi { table-layout: fixed; min-width: 900px; }
+.mg-c-data { width: 11%; }
+.mg-c-fornitore { width: 18%; }
+.mg-c-bolla { width: 17%; }
+.mg-c-fase { width: 20%; }
+.mg-arr-fase { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-c-apri { width: 56px; }
+.mg-arrivi > tbody > tr.mg-arr-riga > td { height: 52px; padding-top: 6px; padding-bottom: 6px; overflow-wrap: break-word; }
+.mg-arrivi > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+.mg-arr-cosa { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; min-width: 0; }
+.mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }
+.mg-trovato { font-weight: 600; }
+.mg-arr-riga .mg-da-confermare { font-size: 14px; line-height: 1.3; }
+.mg-apri { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.mg-apri[aria-expanded="true"] .mg-va-apri { transform: rotate(90deg); }
+.mg-apri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-arrivi tr.mg-arr-riga:has(.mg-apri:focus-visible) { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
+.mg-arrivi tr.mg-tr-bolla:hover > td { background: var(--app-tenue); }
+.mg-tabella tr.mg-arr-dentro > td { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); padding: 4px 20px 12px; }
+.mg-arr-articoli { width: 100%; max-width: 880px; margin: 0 auto; border-collapse: collapse; font-size: 15px; }
+.mg-tabella .mg-arr-articoli th { height: 32px; font-size: 14px; background: none; }
+.mg-tabella .mg-arr-articoli td { padding: 8px 12px; text-align: center; }
+.mg-arr-niente { padding-top: 24px; padding-bottom: 24px; text-align: center; }
+.mg-arr-piede { font-size: 14px; }
+@media (any-pointer: coarse) {
+  .mg-apri { width: 56px; min-height: 56px; }
+  .mg-c-apri { width: 68px; }
+}
+
+/* Il riquadro ha già il suo anello di fuoco: niente secondo bordo sul campo dentro. */
+.mg-arr-filtri .mg-pf-cerca input:focus-visible { outline: none; }

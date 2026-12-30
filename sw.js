@@ -151,6 +151,7 @@ const RISORSE = [
   './modules/giro-fatture/da-pagare.js',
   './modules/giro-fatture/servizio.js',
   './modules/giro-fatture/giro-fatture.css',
+  './modules/giro-fatture/da-pagare.css',
   './core/giri.js',
   './core/fasi-urbanizzazioni.js',
   './icons/icon-192.png',

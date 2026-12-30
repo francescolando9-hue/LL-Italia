@@ -285,9 +285,10 @@ module.exports = {
     const sopra = await f.evaluate(() => {
       const s = document.querySelector('#mg-scritta-arrivato');
       const t = document.querySelector('.mg-tabella');
-      return Boolean(s && t && (s.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING));
+      // Da PC, dal 30/12/2026, la scritta sta al piede della tabella.
+      return Boolean(s && t && (t.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING));
     });
-    registro.controlla('il 10/12: 6 righe con la scritta sopra', nCarichi === 6 && sopra, `${nCarichi}, sopra ${sopra}`);
+    registro.controlla('il 10/12: 6 righe con la scritta al piede', nCarichi === 6 && sopra, `${nCarichi}, al piede ${sopra}`);
     registro.controlla('una sola «da confermare»', (await conta(f, '.mg-tabella .mg-da-confermare')) === 1);
     await vai(L, '#/magazzino/MNG/arrivato', '.mg-righe .mg-riga');
     registro.controlla('al telefono 6 righe divise per giorno', (await conta(l, '.mg-righe .mg-riga')) === 6 && (await conta(l, '.mg-gruppo-testa')) >= 2);

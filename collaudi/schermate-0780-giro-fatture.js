@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
+const { scegliFiltro } = require('./pagina-giro-fatture');
 
 const DESTINAZIONE = process.env.DESTINAZIONE;
 if (!DESTINAZIONE) { console.error('Manca DESTINAZIONE (cartella delle PNG).'); process.exit(1); }
@@ -92,7 +93,7 @@ async function tavole0730(browser, registro) {
       await scatta(t, 'ChiusuraDelGiro', larghezza, ['Restano 13 da codificare e 38 da autorizzare.']);
       await p.click('#gf-annulla-pannello');
       // Autorizzata da una persona: la codifica è ferma. Poi il giro la rifiuta: l'autorizzazione non vale più.
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       await apri('102/2026');
       await p.keyboard.press('a');
       await p.waitForSelector('.gf-fatto');

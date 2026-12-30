@@ -37,6 +37,7 @@ const { pathToFileURL } = require('url');
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 const { FORNITORE, OGGI, ENTRO, DENTRO, PROPRIO, SCADUTE, it, piu, scriviScadenze, chiaviDi } = require('./scadenze-finte');
+const { scegliFiltro, scriviFiltro, apriFiltri } = require('./pagina-giro-fatture');
 
 const PORTA = aiuto.PORTA_APP + 68; // +68 app, +69 funzioni
 const RADICE = path.resolve(__dirname, '..');
@@ -61,13 +62,13 @@ module.exports = {
         await p.goto(`${banco.app.indirizzo}/index.html#/giro-fatture`);
         await p.waitForSelector(attendi, { timeout: 20000 });
         const righe = () => p.$$eval('.gf-riga', x => x.map(y => y.dataset.chiave));
-        const scrivi = async (sel, valore) => { await p.fill(sel, valore); await attesa(700); };
+        const scrivi = async (sel, valore) => { await scriviFiltro(p, sel, valore); await attesa(700); };
         await fai({
           p, stato, righe,
           testo: sel => p.$eval(sel, x => x.innerText.replace(/\s+/g, ' ').trim()).catch(() => ''),
           fornitore: v => scrivi('#gf-f-fornitore', v),
           entro: v => scrivi('#gf-f-scadenza', v),
-          modo: async v => { await p.selectOption('#gf-f-modo', v); await attesa(700); },
+          modo: async v => { await scegliFiltro(p, '#gf-f-modo', v); await attesa(700); },
           eventi: () => stato.decisioni,
           aperta: () => p.$eval('.gf-fattura', x => x.dataset.chiave).catch(() => ''),
           finoA: async (cosa, giri = 48) => { for (let i = 0; i < giri && !(await cosa()); i += 1) await attesa(250); },
@@ -106,9 +107,12 @@ module.exports = {
     registro.titolo('2 Senza filtri');
     await conPagina(async ({ p, righe }) => {
       const scadenze = await p.$$eval('.gf-riga', x => x.map(y => (y.querySelector('.gf-riga-scadenza') || {}).textContent || ''));
-      registro.controlla('55 righe, ognuna con «Scade il …», «Scaduta il …» o «Senza scadenza»', scadenze.length === 55 && scadenze.every(x => /^((Scade il|Scaduta il|Nota di credito del) \d\d\/\d\d\/\d{4}|Senza scadenza)$/.test(x.trim())), `${scadenze.length}: ${[...new Set(scadenze)].join(' | ')}`);
-      const sbagliate = scadenze.map(x => x.trim()).filter(x => /^Scad/.test(x)).filter(x => x.startsWith('Scaduta') !== (x.slice(-10).split('/').reverse().join('-') < OGGI));
-      registro.controlla('«Scaduta il» per quelle prima di oggi, «Scade il» per le altre (oggi compreso)', sbagliate.length === 0 && scadenze.some(x => x.trim() === `Scade il ${it(OGGI)}`) && scadenze.some(x => x.startsWith('Scaduta')), sbagliate.join(' | ') || [...new Set(scadenze)].join(' | '));
+      // Dal 30/12/2026 la scadenza è breve: «31/12», «scaduta da N giorni», «nota di credito», niente se non c'è; intera nel suggerimento.
+      const titoli = await p.$$eval('.gf-riga', x => x.map(y => (/(Scade il|Scaduta il|Nota di credito del) \d\d\/\d\d\/\d{4}/.exec(y.title) || [''])[0]));
+      registro.controlla('55 righe, ognuna con la scadenza breve, o senza niente se non ce l\'ha', scadenze.length === 55 && scadenze.every((x, i) => /^(\d\d\/\d\d(\/\d{4})?|scaduta da \d+ giorn[oi]|nota di credito|)$/.test(x.trim()) && (x === '') === (titoli[i] === '')), `${scadenze.length}: ${[...new Set(scadenze)].join(' | ')}`);
+      const giorno = t => t.slice(-10).split('/').reverse().join('-');
+      const sbagliate = titoli.filter((t, i) => /^Scad/.test(t) && (t.startsWith('Scaduta') !== (giorno(t) < OGGI) || scadenze[i].startsWith('scaduta da') !== (giorno(t) < OGGI)));
+      registro.controlla('«scaduta da…» per quelle prima di oggi, la data per le altre (oggi compreso)', sbagliate.length === 0 && titoli.includes(`Scade il ${it(OGGI)}`) && scadenze.some(x => x.startsWith('scaduta da')), sbagliate.join(' | ') || [...new Set(scadenze)].join(' | '));
       registro.controlla('il menù parte da «entro il», al posto della scritta', await p.$eval('#gf-f-modo', x => x.value).catch(() => 'assente') === 'entro' && !/Scadenza entro il/.test(await p.$eval('.gf-filtri', x => x.textContent)));
       registro.controlla('niente conteggio e niente «Togli i filtri»', await p.$('#gf-togli-filtri') === null && !/ di \d+ fattur/.test(await p.$eval('.gf-sopra', x => x.innerText)));
       registro.controlla('i due campi ci sono, vuoti', await p.$eval('#gf-f-fornitore', x => x.value) === '' && await p.$eval('#gf-f-scadenza', x => x.value) === '');
@@ -119,8 +123,8 @@ module.exports = {
 
     registro.titolo('2 bis La scheda dice le scadute come l\'elenco');
     await conPagina(async ({ p, stato, testo, aperta, finoA }) => {
-      // La scaduta da mesi e quella che scade oggi: nella riga sotto il fornitore, «scaduta il» e «scade il».
-      for (const [posizione, parole] of [[15, `scaduta il ${it(piu(-95))}`], [8, `scade il ${it(OGGI)}`]]) {
+      // La scaduta da mesi e quella che scade oggi: nella riga sotto il fornitore, «Scaduta da N giorni» e «Scade il».
+      for (const [posizione, parole] of [[15, 'Scaduta da 95 giorni'], [8, `Scade il ${it(OGGI)}`]]) {
         const k = stato.coda[posizione].Chiave;
         await aiuto.riapriElenco(p);
         await p.click(`.gf-riga[data-chiave="${k}"]`);
@@ -133,7 +137,7 @@ module.exports = {
       await p.click(`.gf-riga[data-chiave="${nota}"]`);
       await finoA(async () => await aperta() === nota);
       const dati = await testo('.gf-testa-fattura');
-      registro.controlla('la scheda della nota di credito: «nota di credito del …», nessuna scadenza', dati.includes(`· nota di credito del ${it(piu(-75))}`) && !/scade|scadut/i.test(dati) && dati.split(it(piu(-75))).length === 2, dati);
+      registro.controlla('la scheda della nota di credito: «Nota di credito n. … del …», nessuna scadenza', new RegExp(String.raw`Nota di credito n\. \S+ del ${it(piu(-75))}`).test(dati) && !/scade|scadut/i.test(dati) && dati.split(it(piu(-75))).length === 2, dati);
     });
 
     registro.titolo('3 Fornitore, scadenza, insieme e da soli');
@@ -146,7 +150,7 @@ module.exports = {
       registro.controlla('«entro il» il giorno scelto: le 6 attese, con le scadute e la nota di credito', stesse(due, chiaviDi(stato, DENTRO)), `${due.length}`);
       const filtro = await testo('.gf-filtri');
       registro.controlla('«6 di 55 fatture», «2 senza scadenza restano fuori», «1 già scaduta» (la nota di credito non conta)', /6 di 55 fatture/.test(filtro) && /2 senza scadenza restano fuori/.test(filtro) && /1 già scaduta/.test(filtro), filtro);
-      const gruppi = await p.$$eval('.gf-gruppo-elenco', x => x.map(g => [...g.querySelectorAll('.gf-riga-scadenza')].map(y => y.textContent.trim().replace(/^(Scade il|Scaduta il|Nota di credito del) /, '').split('/').reverse().join('-'))));
+      const gruppi = await p.$$eval('.gf-gruppo-elenco', x => x.map(g => [...g.querySelectorAll('.gf-riga')].map(y => /(?:Scade il|Scaduta il|Nota di credito del) (\d\d\/\d\d\/\d{4})/.exec(y.title)[1].split('/').reverse().join('-'))));
       registro.controlla('dentro ogni gruppo per scadenza', gruppi.length > 0 && gruppi.every(g => g.join() === [...g].sort().join()), JSON.stringify(gruppi));
       registro.controlla('un modo solo per toglierli: un pulsante', await p.$$eval('#gf-togli-filtri', x => x.length) === 1);
       await modo('proprio');
@@ -163,9 +167,9 @@ module.exports = {
       const attese = stato.coda.filter(c => c.Scadenza && c.Scadenza.slice(0, 10) <= ENTRO).map(c => c.Chiave);
       registro.controlla(`solo la data: le ${attese.length} entro il giorno scelto`, stesse(data, attese) && new RegExp(`${attese.length} di 55 fatture`).test(await testo('.gf-filtri')), `${data.length} · ${await testo('.gf-filtri')}`);
       await fornitore('bianchi');
-      await p.selectOption('#gf-filtro', 'tutte');
+      await scegliFiltro(p, '#gf-filtro', 'tutte');
       registro.controlla('«Mostra: tutte» tiene i filtri', stesse(await righe(), chiaviDi(stato, DENTRO)), `${(await righe()).length}`);
-      await p.selectOption('#gf-filtro', 'da-fare');
+      await scegliFiltro(p, '#gf-filtro', 'da-fare');
       await p.click('#gf-togli-filtri');
       await attesa(400);
       registro.controlla('«Togli i filtri»: 55 righe, campi vuoti, conteggio sparito', (await righe()).length === 55 && await p.$eval('#gf-f-fornitore', x => x.value) === '' && await p.$eval('#gf-f-scadenza', x => x.value) === '' && await p.$('#gf-togli-filtri') === null, `${(await righe()).length}`);
@@ -220,18 +224,21 @@ module.exports = {
         await p.click('#gf-togli-filtri');
         await attesa(700);
         const spenta = await p.$eval('.gf-filtri', x => Math.round(x.getBoundingClientRect().height));
-        registro.controlla('senza filtri i due campi e «Mostra» stanno su una riga', spenta <= 60 && await p.$('.gf-filtri #gf-filtro') !== null, `${spenta}px`);
+        registro.controlla('senza filtri «Fornitore», «Altri filtri», «Mostra» e «Scadenza» stanno su una riga', spenta <= 60 && await p.$('.gf-filtri #gf-filtro') !== null, `${spenta}px`);
       }, { width, height });
     }
 
     for (const { width, height } of [{ width: 1366, height: 768 }, { width: 1536, height: 864 }]) {
-      registro.titolo(`6 ter A ${width}: «Mostra» è il primo della riga e non si sposta`);
+      registro.titolo(`6 ter A ${width}: «Fornitore» è il primo della riga e i comandi non si spostano`);
       await conPagina(async ({ p, fornitore, entro, testo }) => {
         const posto = sel => p.$eval(sel, x => { const r = x.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), destra: Math.round(r.right), meta: Math.round(r.top + r.height / 2) }; });
         const dove = async () => { const r = await posto('#gf-filtro'); return `${r.x},${r.y}`; };
+        registro.controlla('«Altri filtri» chiuso: «Mostra» e «Scadenza» non si vedono', await p.$eval('#gf-altri-filtri', x => x.getAttribute('aria-expanded')) === 'false' && !await p.isVisible('#gf-filtro') && !await p.isVisible('#gf-f-scadenza'));
+        await p.click('#gf-altri-filtri');
+        const altri = await posto('#gf-altri-filtri');
         const mostra = await posto('#gf-filtro');
         const campo = await posto('#gf-f-fornitore');
-        registro.controlla('«Mostra» a sinistra di «Fornitore», sulla stessa riga', mostra.destra < campo.x && Math.abs(mostra.meta - campo.meta) <= 2, JSON.stringify({ mostra, campo }));
+        registro.controlla('«Fornitore», «Altri filtri», «Mostra» sulla stessa riga, in quest\'ordine', campo.destra < altri.x && altri.destra < mostra.x && Math.abs(mostra.meta - campo.meta) <= 2 && Math.abs(altri.meta - campo.meta) <= 2, JSON.stringify({ campo, altri, mostra }));
         const posti = [await dove()];
         await fornitore('bianchi');
         posti.push(await dove());
@@ -271,6 +278,7 @@ module.exports = {
             return { utile: utile(x), serve, testoConIcona: Math.ceil(testo) + 24 };
           });
           const basta = m => m.utile >= m.serve && m.utile >= m.testoConIcona;
+          await apriFiltri(p); // dal 30/12/2026 la scadenza sta dietro «Altri filtri»
           const vuoto = await data();
           registro.controlla('vuoto: ci stanno «gg/mm/aaaa» e l\'icona', basta(vuoto), JSON.stringify(vuoto));
           await fornitore('bianchi');
@@ -334,14 +342,14 @@ module.exports = {
           const c = x.closest(d).getBoundingClientRect();
           return { testo: x.textContent.trim(), sporge: x.scrollWidth - x.clientWidth, destra: Math.round(r.right), limite: Math.round(c.right), alta: Math.round(r.height), riga: Math.round(parseFloat(getComputedStyle(x).lineHeight) || 24) };
         }, dentro).catch(() => ({ testo: 'assente' }));
-        const bene = m => m.testo === testoNota && m.sporge <= 0 && m.destra <= m.limite && m.alta < m.riga * 1.6;
+        const bene = (m, testo) => m.testo === testo && m.sporge <= 0 && m.destra <= m.limite && m.alta < m.riga * 1.6;
         await aiuto.riapriElenco(p);
         const elenco = await misura(`.gf-riga[data-chiave="${nota}"] .gf-riga-scadenza`, '[data-colonna="elenco"]');
-        registro.controlla('nell\'elenco, intera', bene(elenco), JSON.stringify(elenco));
+        registro.controlla('nell\'elenco «nota di credito», intera, e la data nel suggerimento', bene(elenco, 'nota di credito') && (await p.getAttribute(`.gf-riga[data-chiave="${nota}"]`, 'title')).includes(testoNota), JSON.stringify(elenco));
         await p.click('.gf-blocco-gruppo[data-gruppo="pronte"]');
         await p.waitForSelector('#gf-conferma-blocco');
         const voce = await misura(`label:has(.gf-in-blocco[value="${nota}"]) .gf-voce-scadenza`, '#gf-pannello');
-        registro.controlla('nel riquadro in blocco, intera', bene(voce), JSON.stringify(voce));
+        registro.controlla('nel riquadro in blocco, intera', bene(voce, testoNota), JSON.stringify(voce));
       }, { width, height });
     }
 
@@ -367,7 +375,7 @@ module.exports = {
       await entro(ENTRO);
       const riga = await testo(`.gf-riga[data-chiave="${stato.coda[43].Chiave}"] .gf-riga-scadenza`);
       registro.controlla('il campo c\'era, ed è stato tolto', tolti > 0, `${tolti}`);
-      registro.controlla('«Scaduta il …» e «2 già scadute»', riga === `Scaduta il ${it(piu(-75))}` && /2 già scadute/.test(await testo('.gf-filtri')), `${riga} · ${await testo('.gf-filtri')}`);
+      registro.controlla('«scaduta da 75 giorni» e «2 già scadute»', riga === 'scaduta da 75 giorni' && /2 già scadute/.test(await testo('.gf-filtri')), `${riga} · ${await testo('.gf-filtri')}`);
     });
 
     registro.titolo('8 Al telefono non cambia niente');

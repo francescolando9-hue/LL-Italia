@@ -43,17 +43,11 @@ module.exports = {
         await aiuto.riapriElenco(p);
         const m = await p.evaluate(kk => {
           const r = document.querySelector(`.gf-riga[data-chiave="${kk}"]`);
-          const n = r.querySelector('.gf-riga-numero');
-          const parte = document.createRange();
-          parte.setStart(n.firstChild, 0);
-          parte.setEnd(n.firstChild, '102/2026'.length);
           const q = x => r.querySelector(x).getBoundingClientRect();
-          return {
-            testo: parte.toString(), avanza: Math.round(n.getBoundingClientRect().right - parte.getBoundingClientRect().right), sotto: Math.round(q('.gf-rif').top - n.getBoundingClientRect().bottom),
-            sopraBreve: Math.round(q('.gf-riga-breve').top - q('.gf-rif').bottom), nelloStato: r.querySelector('.gf-stato .gf-rif') !== null, stato: r.querySelector('.gf-stato').textContent,
-          };
+          return { titolo: r.title, voce: r.getAttribute('aria-label'), sotto: Math.round(q('.gf-rif').top - q('.gf-riga-sotto').bottom), stato: r.querySelector('.gf-stato') !== null };
         }, k);
-        registro.controlla(`a ${width}: il numero si legge intero, «Non registrata» è sulla riga sotto, prima della codifica`, m.testo === '102/2026' && m.avanza >= 0 && m.sotto >= 0 && m.sopraBreve >= 0 && !m.nelloStato && m.stato === 'Da codificare', JSON.stringify(m));
+        // Dal 30/12/2026 il numero sta nel suggerimento e lo stato del gruppo tace: «Non registrata» ha una riga sua, sotto le due.
+        registro.controlla(`a ${width}: «Non registrata» su una riga sua sotto la codifica; numero e stato nel suggerimento e per la voce`, m.sotto >= 0 && !m.stato && /102\/2026/.test(m.titolo) && /102\/2026/.test(m.voce) && /Da codificare, Non registrata/.test(m.voce), JSON.stringify(m));
         if (width !== 1366) return;
         await apri('102/2026');
         await scelta('c');

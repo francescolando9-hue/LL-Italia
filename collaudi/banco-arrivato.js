@@ -17,7 +17,7 @@ const { pathToFileURL } = require('url');
 const TOKEN = 'LLI-SEGN-collaudo-0620';
 const NOME = 'Lettore Magazzino';
 
-async function creaBanco({ browser, indirizzo, flow, aiuto }) {
+async function creaBanco({ browser, indirizzo, flow, aiuto, moduli = ['bolle', 'magazzino'] }) {
   const base = path.join(__dirname, '..', 'funzioni');
   const imp = f => import(pathToFileURL(path.join(base, f)).href);
   const { creaIdentita } = await imp('src/identita.js');
@@ -67,7 +67,7 @@ async function creaBanco({ browser, indirizzo, flow, aiuto }) {
   const db = creaDatabaseCarichiFinto(daListaADatabase(dati.Carichi));
   const identita = creaIdentita({
     dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(),
-    personeIniziali: [{ nome: NOME, ufficio: '', tipo: 'persona', moduli: ['bolle', 'magazzino'], ruoli: ['firma'] }],
+    personeIniziali: [{ nome: NOME, ufficio: '', tipo: 'persona', moduli, ruoli: ['firma'] }],
   });
   // Cosa cambia da un caso all'altro. `mancanti`: quante altre foto ha la n. 105, che fra le bolle non ci sono.
   const stato = { archivio: 'database', bolle: '', mancanti: 0, apriBolle: null, azioni: [], scaricati: [] };
