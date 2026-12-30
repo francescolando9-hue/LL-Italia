@@ -206,8 +206,8 @@ module.exports = {
     const materiali = await materialiDi(f, 'Alfa Laterizi srl');
     registro.dice('materiali di Alfa', materiali.join(' / '));
     registro.controlla('«Blocchi cellulari 30 cm» 12 m², ultimo arrivo 08/12, 5 con fase da confermare (0.73.0, n. 35)',
-      new RegExp(`^Blocchi cellulari 30 cm ?5 con fase da confermare \\| 12 \\| m² \\| ${G('08', '12')}$`).test(materiali[0] || ''), materiali[0]);
-    registro.controlla('«Cavo unipolare 2,5 mm²» 25 m, dopo perché più vecchio', /^Cavo unipolare 2,5 mm² \| 25 \| m \| /.test(materiali[1] || '') && materiali.length === 2, materiali.join(' / '));
+      new RegExp(`^Blocchi cellulari 30 cm ?5 con fase da confermare \\| 12 m² \\| ${G('08', '12')}$`).test(materiali[0] || ''), materiali[0]);
+    registro.controlla('«Cavo unipolare 2,5 mm²» 25 m, dopo perché più vecchio', /^Cavo unipolare 2,5 mm² \| 25 m \| /.test(materiali[1] || '') && materiali.length === 2, materiali.join(' / '));
     const ordiniAlfa = await ordiniDi(f, 'Alfa Laterizi srl');
     registro.controlla('l\'ordine in una riga: «consegna prevista 10/12» e «Passata»',
       ordiniAlfa.length === 1 && new RegExp(`^Ordine del ${G('10', '11')} · n\\. [^ ]+ › consegna prevista ${G('10', '12')} Passata$`).test(ordiniAlfa[0]), ordiniAlfa.join(' / '));
@@ -238,7 +238,7 @@ module.exports = {
     const senza = await materialiDi(f, 'Fornitore non indicato');
     const bolleSenza = (await testo(f, `${dentro('Fornitore non indicato')} .mg-pf-sez-bolle`)).replace(/\s+/g, ' ');
     registro.controlla('senza fornitore: «Sabbia lavata» 3 m³ e la bolla n. 999 senza collegamento',
-      new RegExp(`^Sabbia lavata \\| 3 \\| m³ \\| ${G('08', '12')}$`).test(senza[0] || '') && (await f.$$(`${dentro('Fornitore non indicato')} a.mg-pf-bolla`)).length === 0
+      new RegExp(`^Sabbia lavata \\| 3 m³ \\| ${G('08', '12')}$`).test(senza[0] || '') && (await f.$$(`${dentro('Fornitore non indicato')} a.mg-pf-bolla`)).length === 0
       && new RegExp(`Bolla n\\. 999 · ${G('08', '12')} foto non trovata`).test(bolleSenza), `${senza.join()} · ${bolleSenza}`);
 
     // --- 5 Cerca e settimana ---------------------------------------------------------------------

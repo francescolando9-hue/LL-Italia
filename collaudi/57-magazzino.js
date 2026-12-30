@@ -283,7 +283,7 @@ module.exports = {
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr, .mg-vuoto');
     const scrittaPrima = await testo(f, '#mg-scritta-arrivato');
     registro.controlla('il 09/12: le righe, non l\'attesa, e sopra «È il materiale arrivato, non la giacenza…»',
-      (await conta(f, '.mg-tabella tbody tr')) === 6 && (await conta(f, '.mg-vuoto')) === 0 && scrittaPrima === 'È il materiale arrivato, non la giacenza: ciò che è stato usato, reso o spostato non è tolto.', scrittaPrima);
+      (await conta(f, '.mg-tabella tbody tr')) === 6 && (await conta(f, '.mg-vuoto')) === 0 && scrittaPrima === 'È il materiale arrivato, non la giacenza: usato, reso e spostato non sono tolti.', scrittaPrima);
     registro.controlla('e Carichi è stata letta', finte.stato.richieste.filter(i => i.includes("getbytitle('Carichi')")).length >= 1);
     orologioServer = DOPO;
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');

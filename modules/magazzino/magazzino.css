@@ -55,7 +55,7 @@
 }
 a.mg-riga, button.mg-riga { cursor: pointer; }
 .mg-corpo-riga { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
-.mg-tit { font-size: 17px; font-weight: 600; }
+.mg-tit { font-size: 17px; font-weight: 600; overflow-wrap: break-word; }
 .mg-sec { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }
 .mg-tronca { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-va { font-size: 24px; color: var(--app-testo-2); flex: none; width: 24px; text-align: center; }
@@ -290,6 +290,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-c-apri { width: 56px; }
 .mg-arrivi > tbody > tr.mg-arr-riga > td { height: 52px; padding-top: 6px; padding-bottom: 6px; overflow-wrap: break-word; }
 .mg-arrivi > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
+/* «22/12/2026» non si spezza: a 1024 la colonna è di 99 px, coi margini soliti ne restano 75. */
+.mg-arrivi > tbody > tr[data-arrivo] > td:first-child { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .mg-arr-cosa { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; min-width: 0; }
 .mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }
@@ -362,8 +364,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-bol-vie .mg-pf-bolla { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .mg-pf-materiali { table-layout: fixed; }
 .mg-pf-materiali .mg-arr-cosa .mg-da-confermare { margin: 0; }
-.mg-pf-c-q { width: 112px; }
-.mg-pf-c-u { width: 88px; }
+.mg-pf-c-q { width: 200px; }
 .mg-pf-c-d { width: 136px; }
 .mg-ord-altre, .mg-ord-sciolta { align-self: center; }
 .mg-bol-dentro .mg-ord-vie { column-gap: 16px; }
@@ -400,6 +401,10 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-q, .mg-mat-data { white-space: nowrap; }
 .mg-mat-forte { font-weight: 600; }
 .mg-mat-senza-q { font-weight: 400; color: var(--app-testo-2); }
+/* Al telefono la scritta resta intera: se non sta accanto al nome va su una riga sua. */
+.mg-riga:has(> .mg-mat-senza-q), .mg-sottoriga:has(> .mg-mat-senza-q), .mg-mat-riga:has(> .mg-mat-senza-q) { flex-wrap: wrap; row-gap: 2px; }
+.mg-riga:has(> .mg-mat-senza-q) > .mg-corpo-riga { flex-basis: auto; }
+.mg-riga > .mg-mat-senza-q, .mg-sottoriga > .mg-mat-senza-q, .mg-mat-riga > .mg-mat-senza-q { margin-left: auto; }
 .mg-mat-avviso { display: block; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--app-testo-2); }
 .mg-mat-incompleto { font-weight: 600; color: var(--app-attesa-testo, var(--app-testo)); }
 /* Telefono: la descrizione sempre intera (due lastre possono differire solo in fondo), un avviso; la riga si apre sulle consegne. */

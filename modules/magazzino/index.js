@@ -35,7 +35,7 @@ import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
   eMateriale, senzaFoto, fotoDelleBolle, numeroDi, bollaHref, ordineHref, fornitoreHtml,
-  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana,
+  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana, quantoHtml, diQuanti, celleOrdine,
 } from './fornitori.js';
 import { SCRITTA_ARRIVATO, VUOTO, SOLO_PRESTAZIONI_ARRIVATE, nonDisponibili } from './materiali.js';
 import { disegnaMateriali, avvisoNonDisponibili } from './materiali-vista.js';
@@ -91,9 +91,6 @@ const oraIt = iso => {
   const t = Date.parse(iso);
   return Number.isFinite(t) ? new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)) : '';
 };
-// Le quantità: il punto delle migliaia anche a quattro cifre, la virgola.
-const FORMATO_NUMERO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: 'always' });
-export const quantita = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO_NUMERO.format(n) : '—');
 const fase = codice => (codice ? etichettaFase(codice) || codice : '');
 const vuoto = v => (v === '' || v === null || v === undefined ? '<span class="mg-sec">—</span>' : e(String(v)));
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
@@ -387,7 +384,7 @@ function dettaglioBolla(b, leg, commessa) {
   if (!x || !x.carichi.length) return `<p class="mg-sottoriga mg-sec">${e(FRASI_LEGAMI.senzaCarichi)}</p>`;
   const chi = x.fornitori.join(', ') || SENZA_NOME;
   return `<div class="mg-sottoriga mg-bolla-da"><b>${e(FRASI_LEGAMI.da)} ${x.fornitori.length ? x.fornitori.map((f, i) => fornitoreHtml(commessa, f, x.idFornitori[i])).join(', ') : e(SENZA_NOME)}</b></div>
-    ${x.carichi.map(c => `<div class="mg-sottoriga"><span>${e(c.articolo || '—')}</span><span class="mg-sec">${e(quantita(c.quantita))} ${e(c.unita)}</span></div>`).join('')}
+    ${x.carichi.map(c => `<div class="mg-sottoriga"><span>${e(c.articolo || '—')}</span>${quantoHtml(c.quantita, c.unita, 'mg-sec mg-arr-quanto')}</div>`).join('')}
     <div class="mg-legami" data-legami-bolla="${b.id}">${x.ordini.length
       ? `<div class="mg-legami-titolo">${e(FRASI_LEGAMI.ordini(chi))}</div>${x.ordini.map(o => vaiA(ordineHref(commessa, o), FRASI_LEGAMI.vaiOrdine(o), 'mg-vai-ordine')).join('')}`
       : `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.nessunOrdine(chi))}</p>`}</div>`;
@@ -586,7 +583,7 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
       : `<span class="mg-non-letto mg-bol-testo">${e(FRASI_BOLLE.nonLetto)}</span>`;
   };
   const testo = v => (v ? `<span class="mg-bol-testo" title="${e(v)}">${e(v)}</span>` : niente);
-  const quanto = c => `<span class="mg-arr-quanto">${e(quantita(c.quantita))} ${e(c.unita)}</span>`;
+  const quanto = c => quantoHtml(c.quantita, c.unita);
   // Il primo articolo, o quello cercato: con la quantità se è solo, se no quanti altri.
   const cosa = b => {
     const x = suoi(b);
@@ -968,11 +965,11 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     // Dal più recente; a parità di giorno per nome (l'ordine in cui arrivano).
     const recenti = [...b.materiali].sort((x, y) => (y.ultimo || '').localeCompare(x.ultimo || ''));
     return `${titolo(FRASI_FORNITORI_PC.materiale)}<table class="mg-arr-articoli mg-pf-materiali">
-      <colgroup><col><col class="mg-pf-c-q"><col class="mg-pf-c-u"><col class="mg-pf-c-d"></colgroup>
-      <thead><tr><th scope="col">Materiale</th><th scope="col">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
+      <colgroup><col><col class="mg-pf-c-q"><col class="mg-pf-c-d"></colgroup>
+      <thead><tr><th scope="col">Materiale</th><th scope="col">Quantità</th><th scope="col">Ultimo arrivo</th></tr></thead>
       <tbody>${recenti.map(m => `<tr data-materiale="${e(m.articolo)}"><td><span class="mg-arr-cosa"><span class="mg-arr-nome${perMateriale && chiaveTesto(m.articolo).includes(cercato()) ? ' mg-trovato' : ''}" title="${e(m.articolo)}">${e(m.articolo || '—')}</span>${m.daConfermare
         ? `<span class="mg-da-confermare mg-arr-altri">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span></td>
-        <td>${e(quantita(m.quantita))}</td><td class="mg-sec">${vuoto(m.unita)}</td><td>${e(corta(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
+        <td>${quantoHtml(m.quantita, m.unita)}</td><td>${e(corta(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
   };
 
   const riga = (b, i) => {
@@ -1080,8 +1077,8 @@ function eccesso(r) {
 function tabellaOrdine(o) {
   return `<table class="mg-arr-articoli">
     <thead><tr><th scope="col">Articolo</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Residuo</th><th scope="col">Unità</th></tr></thead>
-    <tbody>${o.righe.map(r => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${e(quantita(r.ordinata))}</td><td class="mg-num">${e(quantita(r.arrivata))}${eccesso(r)}</td>
-      <td class="mg-num">${r.manca > 0 ? `<b>${e(quantita(r.manca))}</b>` : `<span class="mg-sec">${e(quantita(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody>
+    <tbody>${o.righe.map(r => ({ r, x: celleOrdine(r) })).map(({ r, x }) => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${typeof r.ordinata === 'number' ? e(x.ordinato) : `<span class="mg-sec mg-arr-quanto">${e(x.ordinato)}</span>`}</td><td class="mg-num">${e(x.arrivato)}${eccesso(r)}</td>
+      <td class="mg-num">${r.manca > 0 ? `<b>${e(x.residuo)}</b>` : `<span class="mg-sec">${e(x.residuo)}</span>`}</td><td class="mg-sec">${e(x.unita)}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
@@ -1175,7 +1172,7 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     const r = mancanti.find(trovato) || mancanti[0];
     const quanto = typeof r.manca === 'number' ? r.manca : r.ordinata;
     const complete = o.righe.length - mancanti.length;
-    return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(r) ? ' mg-trovato' : ''}" title="${e(r.articolo || '')}">${vuoto(r.articolo)}</span><span aria-hidden="true">·</span><span class="mg-arr-quanto">${e(quantita(quanto))} ${e(r.unita)}</span>${mancanti.length > 1
+    return `<span class="mg-arr-cosa"><span class="mg-arr-nome${trovato(r) ? ' mg-trovato' : ''}" title="${e(r.articolo || '')}">${vuoto(r.articolo)}</span><span aria-hidden="true">·</span>${quantoHtml(quanto, r.unita)}${mancanti.length > 1
       ? `<span class="mg-sec mg-arr-altri">+ ${plurale(mancanti.length - 1, 'articolo', 'articoli')}</span>` : ''}${complete
       ? `<span class="mg-sec" aria-hidden="true">·</span><span class="mg-sec mg-arr-altri mg-ord-complete">${e(FRASI_ORDINI.complete(complete, o.righe.length))}</span>` : ''}${oltre}</span>`;
   };
@@ -1302,7 +1299,7 @@ function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
       return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
         <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
         ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-          <span class="mg-sec">${e(quantita(r.arrivata))} di ${e(quantita(r.ordinata))} ${e(r.unita)}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
+          <span class="mg-sec">${e(diQuanti(r))}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
           ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
     }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
     corpo.querySelectorAll('.mg-riga-ordine').forEach(b => b.addEventListener('click', () => {
@@ -1408,7 +1405,7 @@ function disegnaArrivato(corpo, dati, pc, commessa, ritorno, linguette) {
     posto.innerHTML = `<section class="mg-scheda">${giorni.map(g => `<div class="mg-gruppo-testa">${e(dataIt(g.giorno) || 'Senza data')}</div>
       <div class="mg-righe">${g.righe.map(c => `<div class="mg-riga" data-carico="${c.id}"><span class="mg-corpo-riga"><span class="mg-tit">${vuoto(c.articolo)}</span>
         <span class="mg-sec">${e([c.fornitore, c.faseTesto].filter(Boolean).join(' · '))}</span>${c.daConfermare ? '<span class="mg-da-confermare">fase da confermare</span>' : ''}${postoNumero(c)}</span>
-        <b class="mg-q">${e(quantita(c.quantita))} ${e(c.unita)}</b></div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
+        ${quantoHtml(c.quantita, c.unita, 'mg-q')}</div>`).join('')}</div>`).join('')}${piede(dati, carichi.length, 'carichi')}</section>`;
     return serve;
   }
   tabellaArrivi(corpo, dati, bolle, carichi.length, postoNumero, commessa, ritorno);
@@ -1440,7 +1437,7 @@ function tabellaArrivi(corpo, dati, bolle, quanti, postoNumero, commessa, ritorn
   const passa = b => !cercato || b.righe.some(trovato) || piana(b.fornitore).includes(cercato) || piana(b.numero).includes(cercato);
   const eAperta = b => b.righe.length > 1 && (b.righe.some(trovato) ? !chiuse.has(b.id) : aperte.has(b.id));
   const articolo = c => `<span class="mg-arr-nome${trovato(c) ? ' mg-trovato' : ''}" title="${e(c.articolo || '')}">${vuoto(c.articolo)}</span>`;
-  const quanto = c => `<span class="mg-arr-quanto">${e(quantita(c.quantita))} ${e(c.unita)}</span>`;
+  const quanto = c => quantoHtml(c.quantita, c.unita);
   const cosa = b => (b.righe.length === 1
     ? `${articolo(b.righe[0])}<span aria-hidden="true">·</span>${quanto(b.righe[0])}`
     : `${articolo(b.righe[0])}<span class="mg-sec mg-arr-altri">+ ${plurale(b.righe.length - 1, 'articolo', 'articoli')}</span>`);
