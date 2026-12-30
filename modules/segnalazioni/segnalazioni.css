@@ -379,3 +379,18 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
   text-align: left;
   cursor: pointer;
 }
+
+/* I collegamenti (30/12/2026, regola del Designer): --blu, 600, «›» in coda, sottolineati al
+   passaggio e col fuoco; alti 56 a tocco e almeno 32 col mouse, con l'imbottitura che rientra col
+   margine. */
+.segn-legame { display: inline-block; position: relative; min-width: 44px; padding: 6px 0; margin: -6px 0; color: var(--blu); font-weight: 600; text-decoration: none; }
+/* Il titolo del cantiere sta a 4 px dalla prima riga: la zona si allarga verso l'alto. */
+.segn-tocca-cantiere h3 .segn-legame { padding: 10px 0 2px; margin: -10px 0 -2px; }
+.segn-legame::after { content: '\a0›'; }
+.segn-legame:hover, .segn-legame:focus-visible { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .segn-legame { min-width: 56px; padding: 18px 0; margin: -18px 0; }
+  /* Sotto il titolo comincia subito la prima riga, che si tocca: qui i 56 li fa il titolo. */
+  .segn-tocca-cantiere h3:has(a) { padding-top: 0; padding-bottom: 0; }
+  .segn-tocca-cantiere h3 .segn-legame { padding: 18px 0; margin: 0; }
+}

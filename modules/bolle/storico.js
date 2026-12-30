@@ -2,16 +2,64 @@
 // apertura della foto. Legge il registro locale del dispositivo, che
 // sopravvive alla potatura delle immagini a piena risoluzione.
 import { impostazioniApp, scappaHtml, vistaSenzaFirma } from '../../core/impostazioni.js';
+import { moduloAcceso, registrato } from '../../core/accesso.js';
+import { pulisciParametri } from '../../core/router.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { etichettaFaseOLotto, sincronizzaLivelli, campiLivelli, faseDaRivedere } from '../../core/anagrafica.js';
 import { fraseFaseDaRivedere } from '../../core/errori.js';
 import { collegaGesto, collegaTasti } from '../../core/scorrimento.js';
 import * as coda from './coda.js';
 import * as invio from './invio.js';
+import { chiama as chiamaMagazzino } from '../magazzino/servizio.js';
 import {
   sostitutaDi, riquadroGiaCorretta, valutaCorrezione, fraseTutteLePagine, fraseNonArrivata, fraseSenzaFoto,
 } from './correzione.js';
 import { leggiInviiDalServer, storicoServerDisponibile, msDa, mettiComandoCaso } from '../../core/storico-server.js';
+
+// Il foglio del modulo: sta qui perché «Bolle inviate» si apre anche da sola, dall'indirizzo.
+export function assicuraStile() {
+  if (!document.getElementById('stile-bolle')) {
+    const collegamento = document.createElement('link');
+    collegamento.id = 'stile-bolle';
+    collegamento.rel = 'stylesheet';
+    collegamento.href = './modules/bolle/bolle.css';
+    document.head.appendChild(collegamento);
+  }
+}
+
+// --- Gli indirizzi (30/12/2026) ---------------------------------------------------
+// Una bolla ha due pagine: qui, nello storico del telefono che l'ha mandata, e nel
+// Magazzino, dove c'è la foto originale. La chiave è la stessa, l'IdClient dell'invio.
+export const indirizzoBolla = idClient => `#/bolle/storico?bolla=${encodeURIComponent(idClient)}`;
+
+export const ROTTA_MAGAZZINO = '#/magazzino';
+export const conMagazzino = () => registrato() && moduloAcceso('magazzino');
+export const indirizzoBolleArrivate = cantiere => (cantiere
+  ? `${ROTTA_MAGAZZINO}/${encodeURIComponent(cantiere)}/bolle` : ROTTA_MAGAZZINO);
+
+// Le bolle di un cantiere nel Magazzino, per IdClient: una lettura vale un minuto, così
+// scorrendo le bolle di una giornata non se ne fa una per bolla.
+const VALE_MS = 60000;
+const lette = new Map();
+function bolleNelMagazzino(commessa) {
+  const gia = lette.get(commessa);
+  if (gia && Date.now() - gia.quando < VALE_MS) return gia.promessa;
+  const promessa = chiamaMagazzino('bolle', { commessa })
+    .then(({ bolle }) => new Map((bolle || []).filter(b => b.idClient && b.id).map(b => [b.idClient, b.id])));
+  lette.set(commessa, { quando: Date.now(), promessa });
+  promessa.catch(() => lette.delete(commessa));
+  return promessa;
+}
+
+// La pagina di questa bolla nel Magazzino, o '' se non si può dire che c'è.
+async function indirizzoNelMagazzino({ commessa, idClient }) {
+  if (!commessa || !conMagazzino() || navigator.onLine === false) return '';
+  const id = await bolleNelMagazzino(commessa).then(m => m.get(idClient), () => 0);
+  return id ? `${indirizzoBolleArrivate(commessa)}?bolla=${id}` : '';
+}
+
+// Un tocco che apre altrove (altra scheda, altra finestra) lo fa il browser.
+const apreAltrove = e => e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
 // Lo storico vuoto si rilegge dal server da solo una volta per apertura
 // dell'app (dalla 0.46.0): un telefono che non ha mai mandato bolle non deve
@@ -54,13 +102,14 @@ function giornoDi(riga) {
   return String(riga.dataInvio || '').slice(0, 10);
 }
 
-export async function vistaStorico(el) {
+export async function vistaStorico(el, _sotto, parametri) {
   // Dalla 0.55.0: dallo storico si correggono bolle, cioè si manda di nuovo;
   // un dispositivo «Riunione» non firma, quindi non ci entra.
   if (impostazioniApp.autore && !impostazioniApp.firma) {
     vistaSenzaFirma(el, 'bolle');
     return;
   }
+  assicuraStile();
   radice = el;
   await coda.allineaStorico();
   righe = await coda.elencaStorico();
@@ -106,6 +155,7 @@ export async function vistaStorico(el) {
     </div>
   `;
 
+  const visore = el.querySelector('#visore');
   el.querySelector('#mese-prec').addEventListener('click', () => cambiaMese(-1));
   el.querySelector('#mese-succ').addEventListener('click', () => cambiaMese(1));
   el.querySelector('#commessa').addEventListener('change', evento => {
@@ -137,6 +187,26 @@ export async function vistaStorico(el) {
     rilettoDaSolo = true;
     await ricaricaDalServer(el);
   }
+  const chiesta = parametri ? parametri.get('bolla') : '';
+  // Dopo la rilettura dal server la pagina può essere un'altra: `el` è sempre quello.
+  if (chiesta && visore.isConnected) apriChiesta(el, chiesta);
+}
+
+// La bolla dell'indirizzo (`?bolla=<IdClient>`), nel suo mese. Aperta, il parametro si
+// toglie: chiudendo il visore e ricaricando si resta nell'elenco.
+function apriChiesta(el, idClient) {
+  pulisciParametri();
+  const riga = righe.find(r => r.idClient === idClient);
+  if (!riga) {
+    el.insertAdjacentHTML('afterbegin', '<p class="avviso avviso-info" role="status">Questa bolla non è nello storico di questo telefono.</p>');
+    return;
+  }
+  const giorno = giornoDi(riga);
+  mese = new Date(Number(giorno.slice(0, 4)), Number(giorno.slice(5, 7)) - 1, 1);
+  giornoScelto = '';
+  commessaScelta = '';
+  disegna();
+  apriBolla(idClient);
 }
 
 // Apre il calendario sul mese dell'ultimo invio: se non si manda nulla da
@@ -324,17 +394,21 @@ function disegnaElenco() {
     <ul class="bolle-storico">
       ${delGiorno.map(pagine => `
         <li>
-          <button class="bolle-riga" data-id="${scappaHtml(pagine[0].idClient)}" data-pagine="${pagine.length}">
+          <a class="bolle-riga" href="${indirizzoBolla(pagine[0].idClient)}" data-id="${scappaHtml(pagine[0].idClient)}" data-pagine="${pagine.length}">
             ${contenutoBolla(pagine)}
             <span class="lente" aria-hidden="true">&#128269;</span>
-          </button>
+          </a>
         </li>
       `).join('')}
     </ul>
   `).join('');
 
-  for (const pulsante of elenco.querySelectorAll('.bolle-riga')) {
-    pulsante.addEventListener('click', () => apriBolla(pulsante.dataset.id));
+  for (const riga of elenco.querySelectorAll('.bolle-riga')) {
+    riga.addEventListener('click', evento => {
+      if (apreAltrove(evento)) return;
+      evento.preventDefault();
+      apriBolla(riga.dataset.id);
+    });
   }
 }
 
@@ -370,6 +444,7 @@ async function mostraBolla(indice) {
   const visore = radice.querySelector('#visore');
   visore.classList.remove('nascosto');
   disegnaTesta();
+  const nelMagazzino = indirizzoNelMagazzino(riga);
   // La bolla di prima si toglie e la sua immagine si rilascia dalla memoria:
   // scorrendo una giornata intera le immagini non si accumulano. Con lei se ne
   // va una scelta nel riquadro «Cantiere o fase sbagliati?» non mandata, e il
@@ -392,8 +467,11 @@ async function mostraBolla(indice) {
   const nonSiCorregge = valutazione && valutazione.caso === 'non_arrivata' ? fraseNonArrivata
     : valutazione && valutazione.caso === 'senza_foto' ? fraseSenzaFoto(valutazione.senzaFoto) : '';
   const quante = valutazione ? valutazione.pagine.length : 1;
+  const versoSostituta = sostituta && righe.some(r => r.idClient === sostituta.idClient) ? indirizzoBolla(sostituta.idClient) : '';
   const immagine = record ? record.foto : await coda.leggiMiniatura(idClient);
   if (mia !== aperturaInCorso) return;
+  // A contenuto disegnato: la risposta del Magazzino arriva dopo.
+  nelMagazzino.then(href => { if (href && mia === aperturaInCorso && visore.isConnected) collegaAlMagazzino(href); });
   if (!immagine) {
     // Una riga riletta dal server (dalla 0.46.0) non ha mai avuto la foto su
     // questo telefono: lo si dice con le sue parole. Senza la foto non si
@@ -401,18 +479,32 @@ async function mostraBolla(indice) {
     contenuto.innerHTML = `
       <p class="bolle-visore-messaggio">
         ${riga.dalServer
-          ? 'Bolla riletta dal server: la foto non è su questo telefono. L\'originale resta nella raccolta del magazzino; senza la foto non si può correggere da qui.'
-          : 'Questa foto non è più sul dispositivo: l\'originale resta nella raccolta del magazzino.'}
+          ? 'Bolla riletta dal server: la foto non è su questo telefono. <span data-originale>L\'originale</span> resta nella raccolta del magazzino; senza la foto non si può correggere da qui.'
+          : 'Questa foto non è più sul dispositivo: <span data-originale>l\'originale</span> resta nella raccolta del magazzino.'}
       </p>
-      ${sostituta ? riquadroGiaCorretta(sostituta) : ''}`;
+      ${sostituta ? riquadroGiaCorretta(sostituta, versoSostituta) : ''}`;
     return;
   }
   const url = URL.createObjectURL(immagine);
   urlAperti.push(url);
   contenuto.innerHTML = `<img src="${url}" alt="Bolla inviata">
     ${record ? '' : '<p class="bolle-visore-messaggio">Anteprima ridotta conservata sul telefono.</p>'}
-    ${sostituta ? riquadroGiaCorretta(sostituta) : nonSiCorregge && record ? `<p class="bolle-visore-messaggio" id="correzione-non-possibile">${scappaHtml(nonSiCorregge)}</p>` : record ? riquadroCorrezione(riga, quante) : ''}`;
+    ${sostituta ? riquadroGiaCorretta(sostituta, versoSostituta) : nonSiCorregge && record ? `<p class="bolle-visore-messaggio" id="correzione-non-possibile">${scappaHtml(nonSiCorregge)}</p>` : record ? riquadroCorrezione(riga, quante) : ''}`;
   if (record && !sostituta && !nonSiCorregge) collegaCorrezione(record, riga, quante);
+}
+
+// La bolla c'è nel Magazzino: la testa del visore e «l'originale» ci portano.
+function collegaAlMagazzino(href) {
+  const collega = (vecchio, classe) => {
+    if (!vecchio) return;
+    const a = document.createElement('a');
+    a.className = classe;
+    a.href = href;
+    a.append(...vecchio.childNodes);
+    vecchio.replaceWith(a);
+  };
+  collega(radice.querySelector('.bolle-riga-testa'), 'bolle-riga bolle-riga-testa');
+  collega(radice.querySelector('#visore-contenuto [data-originale]'), 'bolle-legame');
 }
 
 // La testa del visore: la riga della bolla, la posizione nell'elenco e, ai

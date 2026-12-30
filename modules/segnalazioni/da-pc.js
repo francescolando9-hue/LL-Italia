@@ -84,9 +84,11 @@ export function creaVistaPc(c) {
       </a>
     </li>`;
 
+  // Il titolo porta al solo cantiere; quando l'elenco è già il suo, è testo.
   const gruppo = g => `
     <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
-      <h3><span class="segn-tocca-nome">${scappaHtml(c.etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero">${g.elenco.length}</span></h3>
+      <h3>${filtri.commessa || !g.commessa ? `<span class="segn-tocca-nome">${scappaHtml(c.etichettaCantiere(g.commessa))}</span>`
+    : c.legameCantiere(g.commessa, scappaHtml(c.etichettaCantiere(g.commessa)), 'segn-tocca-nome')}<span class="segn-tocca-numero">${g.elenco.length}</span></h3>
       <ul class="segn-elenco">${g.elenco.map(s => (s.stato === 'Chiusa' ? rigaChiusa(s) : c.rigaSegnalazione(s))).join('')}</ul>
     </div>`;
 
@@ -172,7 +174,7 @@ export function creaVistaPc(c) {
           <section class="scheda" id="segn-coda">
             <h2>Da inviare</h2>
             ${memoria ? `<p class="avviso avviso-errore" id="memoria-invio" role="status">${scappaHtml(memoria)}</p>` : ''}
-            <ul class="segn-elenco">${c.righeCoda(inCoda).join('')}</ul>
+            <ul class="segn-elenco">${c.righeCoda(inCoda, new Set(segnalazioni.map(s => s.idSegnalazione))).join('')}</ul>
           </section>` : ''}
         ${rifiutati.length > 0 ? `
           <details class="scheda segn-rifiutati" id="segn-rifiutati"${rifiutatiAperti ? ' open' : ''}>
@@ -207,6 +209,14 @@ export function creaVistaPc(c) {
       // Cambiando cantiere l'alloggio scelto non vale più.
       if (s.dataset.pcFiltro === 'commessa') filtri.alloggio = '';
       ridisegnaElenco(true).then(() => { const dopo = pane.querySelector(`#${s.id}`); if (dopo) dopo.focus(); });
+    }));
+    // Gli altri filtri restano: `vistaCantiere` riparte da capo solo se il cantiere cambia.
+    pane.querySelectorAll('.segn-tocca-cantiere h3 a').forEach(a => a.addEventListener('click', evento => {
+      if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+      filtri.commessa = a.closest('.segn-tocca-cantiere').dataset.commessa;
+      filtri.alloggio = '';
+      // Se l'indirizzo è già quello, il browser non ridisegna.
+      if (a.getAttribute('href') === location.hash) { evento.preventDefault(); ridisegnaElenco(true); }
     }));
     const bottonePassate = pane.querySelector('#pc-passate');
     if (bottonePassate) bottonePassate.addEventListener('click', () => {

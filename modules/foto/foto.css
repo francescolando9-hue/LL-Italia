@@ -263,3 +263,19 @@
 /* Il campo aperto prende la riga; i due comandi stanno sotto. */
 .scheda-oggi .foto-dettagli > .riu-oggi-scrivi { flex-wrap: wrap; }
 .riu-oggi-scrivi .campo { flex: 1 1 100%; margin: 0; }
+
+/* I collegamenti in «Oggi» (30/12/2026, regola del Designer): due per riga, la foto e il cantiere.
+   --blu, 600, «›» in coda, sottolineato al passaggio e col fuoco; alto 56 a tocco e almeno 32 col
+   mouse, con l'imbottitura che rientra col margine. Il nome va a capo intero: tagliato a due
+   righe, la terza si vedrebbe nell'imbottitura. */
+/* La miniatura è 40: i 56 li fa l'imbottitura, più a sinistra che verso il testo. */
+.foto-apri { flex: none; display: block; padding: 8px 2px 8px 14px; margin: -8px -2px -8px -14px; color: inherit; text-decoration: none; }
+.foto-apri img.foto-miniatura { display: block; }
+.scheda-oggi a.coda-cantiere { display: block; position: relative; width: fit-content; min-width: 44px; padding: 5px 0 6px; margin: -5px 0 -6px; color: var(--blu); text-decoration: none; }
+.scheda-oggi a.coda-cantiere::after { content: '\a0›'; }
+.scheda-oggi a.coda-cantiere:hover, .scheda-oggi a.coda-cantiere:focus-visible { text-decoration: underline; }
+@media (any-pointer: coarse) {
+  .scheda-oggi a.coda-cantiere { min-width: 56px; padding: 12px 0 23px; margin: -12px 0 -23px; }
+  /* Dove la zona arriva sotto un pulsante della riga («Correggi»), vince il pulsante. */
+  .scheda-oggi .foto-azioni, .scheda-oggi .riu-oggi { position: relative; }
+}

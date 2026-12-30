@@ -54,11 +54,16 @@ export function fraseSostituitaBreve(sostituta) {
   return cantiere ? `Già corretta: rimandata su ${cantiere}.` : 'Già corretta: rimandata.';
 }
 
-// Il riquadro al posto di «Correggi questa bolla», nel visore dello storico.
-export function riquadroGiaCorretta(sostituta) {
+// Un collegamento: dall'indirizzo e dal testo (già HTML) al suo HTML.
+export const legame = (href, html) => `<a class="bolle-legame" href="${scappaHtml(href)}">${html}</a>`;
+
+// Il riquadro al posto di «Correggi questa bolla», nel visore dello storico. `href`: la bolla
+// che la sostituisce, se è nello storico di questo telefono.
+export function riquadroGiaCorretta(sostituta, href = '') {
+  const frase = scappaHtml(fraseSostituita(sostituta));
   return `
     <div class="bolle-correzione bolle-gia-corretta" id="riquadro-gia-corretta">
-      <p class="titolo">${scappaHtml(fraseSostituita(sostituta))}</p>
+      <p class="titolo">${href ? legame(href, frase) : frase}</p>
       <p class="tenue">Si corregge una volta sola: se è sbagliata anche la ${N}${sostituta.progressivo}, correggi quella.</p>
     </div>`;
 }

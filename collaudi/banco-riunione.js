@@ -85,7 +85,7 @@ function creaArchivio() {
 // Una data come la scrive la raccolta: 14 cifre, ora italiana.
 const cifre = d => new Date(d).toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(/\D/g, '');
 
-async function creaBanco({ browser, app, flow }) {
+async function creaBanco({ browser, app, flow, persone = PERSONE }) {
   const { creaIdentita } = await imp('src/identita.js');
   const { creaAccesso } = await imp('src/accesso.js');
   const { creaTelefoniInMemoria, creaTabellaInMemoria } = await imp('src/tabelle.js');
@@ -95,7 +95,7 @@ async function creaBanco({ browser, app, flow }) {
   const raccolta = creaMemoria();
   const archivio = creaArchivio();
   const identita = creaIdentita({
-    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: PERSONE,
+    dispositivi: creaTelefoniInMemoria(), persone: creaTabellaInMemoria(), gestione: creaTabellaInMemoria(), senzaRegistrazione: creaTabellaInMemoria(), personeIniziali: persone,
   });
   const accesso = creaAccesso({ identita, token: TOKEN });
   const servizio = accesa => creaRiunione({ identita, archivio, raccolta, token: TOKEN, accesa });

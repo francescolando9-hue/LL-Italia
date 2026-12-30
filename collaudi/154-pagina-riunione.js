@@ -206,7 +206,7 @@ module.exports = {
     banco.raccolta.fotoCantierePerId = async () => { throw new Error('raccolta ferma'); };
     await banco.vai(sala, '#/riunione', '.riu-foto');
     const avviso = await testo(s, '.riu-avviso span');
-    registro.controlla('2 «Foto non caricata», che non si aprono, e l’avviso', (await s.$$('.riu-quadro-errore')).length === 2 && (await s.$$('button.riu-apri')).length === 0 && avviso === '2 foto non si sono caricate per un errore del servizio. Riprova tra poco.', avviso);
+    registro.controlla('2 «Foto non caricata», che non si aprono, e l’avviso', (await s.$$('.riu-quadro-errore')).length === 2 && (await s.$$('a.riu-apri')).length === 0 && avviso === '2 foto non si sono caricate per un errore del servizio. Riprova tra poco.', avviso);
     banco.raccolta.fotoCantierePerId = vera;
     let unaVolta = true;
     banco.guasto = x => { if (x.azione === 'foto' && unaVolta) { unaVolta = false; return { stato: 500, corpo: { esito: 'errore_lettura_foto' } }; } return null; };
@@ -256,7 +256,7 @@ module.exports = {
     const misure = () => q.evaluate(() => ({ largo: document.documentElement.scrollWidth, alti: [...document.querySelectorAll('.segmenti a, #riu-cantiere, [data-togli], .riu-fascia button, .riu-fatto button')].map(x => Math.round(x.getBoundingClientRect().height)) }));
     const pagina = await misure();
     registro.controlla('pagina a 390: niente scorrimento di lato, comandi alti almeno 56', pagina.largo <= 390 && pagina.alti.length > 5 && pagina.alti.every(h => h >= 56), `${pagina.largo} · minimo ${Math.min(...pagina.alti)}`);
-    await q.click('button.riu-apri');
+    await q.click('a.riu-apri');
     await attendi(q, () => Boolean(document.querySelector('.segn-intera-foto')), 'intera al telefono');
     await q.click('.riu-fascia .btn-successo');
     await attendi(q, () => Boolean(document.querySelector('.riu-fatto')), 'riga al telefono');
