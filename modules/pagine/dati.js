@@ -16,7 +16,9 @@ export const ANCORA_DA_PAGARE = 'Ancora da pagare';
 export const FRASI = {
   nessunaFattura: 'Nessuna fattura da pagare.',
   nessunSal: 'Nessun SAL emesso.',
-  salNonCollegati: 'I SAL non sono ancora collegati a questo fornitore.',
+  // Testo del Designer (30/12/2026): si preme solo la seconda parte.
+  salNonCollegati: 'I SAL non si leggono ancora per fornitore:',
+  tuttiISal: 'apri tutti i SAL',
 };
 
 // «18/12»; con l'anno se non è quello di adesso.
@@ -114,5 +116,6 @@ export function righeSal(dati, idFornitore, oggi = oggiRoma()) {
       href: `#/sal/emesso?id=${encodeURIComponent(x.id)}`,
     })), 'm', collegati ? FRASI.nessunSal : FRASI.salNonCollegati, Boolean(dati.troncato)),
     collegati,
+    ...(collegati ? {} : { porta: { testo: FRASI.tuttiISal, href: '#/sal/emessi' } }),
   };
 }

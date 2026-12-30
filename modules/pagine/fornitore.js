@@ -66,9 +66,9 @@ const RIQUADRI = [
     href: id => `#/stato-fatture?${new URLSearchParams({ stato: ANCORA_DA_PAGARE, idFornitore: id })}`, leggi: leggiFatture, righe: r => righeFatture(r),
   },
   {
-    // Finché i SAL non hanno il fornitore il titolo porta a tutti gli emessi, senza filtro.
+    // Finché i SAL non hanno il fornitore il titolo è testo: agli emessi, senza filtro, porta la frase.
     chiave: 'sal', modulo: 'sal', titolo: 'SAL emessi', errore: 'I SAL non si leggono adesso.',
-    href: (id, r) => (r && r.collegati ? `#/sal/emessi?idFornitore=${id}` : '#/sal/emessi'), leggi: () => chiamaSal('emessi'), righe: (r, id) => righeSal(r, id),
+    href: (id, r) => (r && r.collegati ? `#/sal/emessi?idFornitore=${id}` : ''), leggi: () => chiamaSal('emessi'), righe: (r, id) => righeSal(r, id),
   },
 ];
 

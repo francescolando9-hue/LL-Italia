@@ -121,12 +121,13 @@ test('5: i SAL emessi, solo per numero', () => {
   const r = righeSal({ sal: [s('a', 41), s('b', 42), s('c', 0), s('d', 41, { numero: 3, data: '2026-11-08T12:00:00Z' })] }, 41, OGGI);
   assert.deepEqual(r.righe.map(piano), [['SAL n. 4', '', 'SNZ2.2 · emesso il 05/12', ''], ['SAL n. 3', '', 'SNZ2.2 · emesso l\'08/11', '']]);
   assert.equal(r.righe[0].href, '#/sal/emesso?id=a');
-  assert.equal(r.collegati, true);
+  assert.deepEqual([r.collegati, r.porta], [true, undefined]);
   assert.equal(righeSal({ sal: [s('b', 42)] }, 41, OGGI).vuoto, 'Nessun SAL emesso.');
   // Lo stesso nome senza numero non basta: né dalle funzioni nuove (0) né da quelle di prima.
   for (const id of [0, undefined]) {
     const no = righeSal({ sal: [s('a', id)] }, 41, OGGI);
-    assert.deepEqual([no.righe.length, no.collegati, no.vuoto], [0, false, 'I SAL non sono ancora collegati a questo fornitore.']);
+    assert.deepEqual([no.righe.length, no.collegati, no.vuoto], [0, false, 'I SAL non si leggono ancora per fornitore:']);
+    assert.deepEqual(no.porta, { testo: 'apri tutti i SAL', href: '#/sal/emessi' });
   }
   const pronto = s('p', 41, { pdf: 'x', invio: { a: 'A: prova@esempio.invalid', esito: '' } });
   assert.deepEqual(righeSal({ sal: [pronto, s('a', 41)], invioAttivo: true }, 41, OGGI).righe.map(x => x.titolo.replace(/\u00a0/g, ' ')).length, 1);

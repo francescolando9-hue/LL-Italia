@@ -12,6 +12,9 @@
 .pu-riquadro h2 { margin: 0; font-size: 19px; line-height: 1.3; }
 .pu-capo { display: flex; align-items: center; min-height: 56px; padding: 8px 16px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
 .pu-capo small { font-size: 19px; font-weight: 400; color: var(--app-testo-2); white-space: pre; }
+.pu-capo-testo { color: var(--app-testo); }
+.pu-porta { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
+.pu-porta:hover { text-decoration: underline; }
 .pu-riga { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 12px; align-items: center; min-height: 72px; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); color: var(--app-testo); text-decoration: none; }
 .pu-riquadro > .pu-riga:first-child { border-top: 0; }
 .pu-riga:hover { background: var(--app-tenue); }
@@ -45,7 +48,7 @@
   .pu-pagina > * { max-width: 1432px; margin-left: auto; margin-right: auto; }
   .pu-pagina.pu-sola > * { max-width: 704px; }
   .pu-testa { margin-bottom: 16px; }
-  .pu-gemella, .pu-gemella a { min-height: 32px; }
+  .pu-gemella, .pu-gemella a, .pu-porta { min-height: 32px; }
   .pu-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .pu-sola .pu-griglia { grid-template-columns: minmax(0, 1fr); }
   .pu-capo, .pu-riga, .pu-altri, .pu-vuoto, .pu-errore { padding-left: 20px; padding-right: 20px; }

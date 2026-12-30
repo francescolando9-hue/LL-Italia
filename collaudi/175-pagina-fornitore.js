@@ -45,7 +45,7 @@ module.exports = {
     const leggi = p => p.evaluate(() => [...document.querySelectorAll('.pu-riquadro[data-riquadro]')].map(b => ({
       quale: b.dataset.riquadro,
       titolo: b.querySelector('h2').innerText,
-      href: b.querySelector('.pu-capo').getAttribute('href'),
+      href: b.querySelector('.pu-capo').getAttribute('href') || '',
       righe: [...b.querySelectorAll('.pu-riga')].map(r => ({ testo: r.innerText, href: r.getAttribute('href') || '', scheda: r.getAttribute('target') || '' })),
       coda: (b.querySelector('.pu-altri, .pu-vuoto, .pu-errore span') || { innerText: '' }).innerText,
       errore: Boolean(b.querySelector('.pu-errore')),
@@ -60,8 +60,9 @@ module.exports = {
     await vai(P, PAGINA, PRONTA);
     const uno = await leggi(p);
     registro.controlla('riquadri, conteggi e code', JSON.stringify(uno.map(breve)) === JSON.stringify([
-      'Ordini aperti · 5 › | 3 | e altri 2', 'Arrivato › | 3 | e altre 4', 'Fatture da pagare · 12 › | 3 | e altre 9', 'SAL emessi › | 0 | I SAL non sono ancora collegati a questo fornitore.',
+      'Ordini aperti · 5 › | 3 | e altri 2', 'Arrivato › | 3 | e altre 4', 'Fatture da pagare · 12 › | 3 | e altre 9', 'SAL emessi | 0 | I SAL non si leggono ancora per fornitore: apri tutti i SAL ›',
     ]), JSON.stringify(uno.map(breve)));
+    registro.controlla('SAL non collegati: il titolo è testo, «apri tutti i SAL ›» porta agli emessi senza filtro', uno[3].href === '' && await p.$$eval('[data-riquadro="sal"] a', x => x.map(a => `${a.innerText.replace(/\s+/g, ' ')} ${a.getAttribute('href')}`).join()) === 'apri tutti i SAL › #/sal/emessi');
     const [ordini, arrivi, fatture] = uno;
     registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine del 02\/12 · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 articoli SNZ2\.2 · consegna prevista 18\/12/.test(ordini.righe[0].testo), ordini.righe[0].testo);
     registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo', arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata il 15\/12/.test(arrivi.righe[1].testo), JSON.stringify(arrivi.righe));
@@ -140,7 +141,7 @@ module.exports = {
     }
     await vai(P, '#/fornitore/42', PRONTA);
     const vuoto = (await leggi(p)).map(b => b.coda);
-    registro.controlla('niente di aperto: una frase per riquadro', JSON.stringify(vuoto) === JSON.stringify(['Nessun ordine aperto con questo fornitore.', 'Non risulta arrivato niente da questo fornitore.', 'Nessuna fattura da pagare.', 'I SAL non sono ancora collegati a questo fornitore.']), JSON.stringify(vuoto));
+    registro.controlla('niente di aperto: una frase per riquadro', JSON.stringify(vuoto) === JSON.stringify(['Nessun ordine aperto con questo fornitore.', 'Non risulta arrivato niente da questo fornitore.', 'Nessuna fattura da pagare.', 'I SAL non si leggono ancora per fornitore: apri tutti i SAL ›']), JSON.stringify(vuoto));
     await vai(P, '#/fornitore/43', PRONTA);
     registro.controlla('solo noleggi: si dice', (await leggi(p))[1].coda === 'Nessun materiale: solo trasporti, lavorazioni o noleggi.');
     stato.senzaAnagrafica = true;
@@ -202,7 +203,7 @@ module.exports = {
           const m = await t.pagina.evaluate(() => {
             const colonne = document.querySelector('.pu-griglia') ? getComputedStyle(document.querySelector('.pu-griglia')).gridTemplateColumns.split(' ').length : 0;
             const largo = [...document.querySelectorAll('#vista *')].filter(x => { const r = x.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).length;
-            const bassi = [...document.querySelectorAll('.pu-capo, a.pu-riga, .pu-riprova, .pu-gemella a')].map(x => Math.round(x.getBoundingClientRect().height));
+            const bassi = [...document.querySelectorAll('a.pu-capo, a.pu-riga, .pu-riprova, .pu-gemella a, .pu-porta')].map(x => Math.round(x.getBoundingClientRect().height));
             return { colonne, largo, scorre: document.documentElement.scrollWidth > innerWidth, minimo: Math.min(...bassi), alta: Math.max(...[...document.querySelectorAll('.pu-riga')].map(x => Math.round(x.getBoundingClientRect().height))) };
           });
           const c = await t.pagina.evaluate(SCANSIONE_TESTI);
