@@ -16,6 +16,8 @@ export const ANCORA_DA_PAGARE = 'Ancora da pagare';
 export const FRASI = {
   nessunaFattura: 'Nessuna fattura da pagare.',
   nessunSal: 'Nessun SAL emesso.',
+  // Chi non supervisiona riceve dalla funzione solo i SAL dei conteggi girati a lui.
+  nessunSalGirato: 'Nessun SAL emesso girato a te.',
   // Testo del Designer (30/12/2026): si preme solo la seconda parte.
   salNonCollegati: 'I SAL non si leggono ancora per fornitore:',
   tuttiISal: 'apri tutti i SAL',
@@ -114,7 +116,7 @@ export function righeSal(dati, idFornitore, oggi = oggiRoma()) {
       cosa: '',
       meta: [x.commessa, quando('emesso il', x.data, oggi)].filter(Boolean),
       href: `#/sal/emesso?id=${encodeURIComponent(x.id)}`,
-    })), 'm', collegati ? FRASI.nessunSal : FRASI.salNonCollegati, Boolean(dati.troncato)),
+    })), 'm', !collegati ? FRASI.salNonCollegati : dati.supervisiona === false ? FRASI.nessunSalGirato : FRASI.nessunSal, Boolean(dati.troncato)),
     collegati,
     ...(collegati ? {} : { porta: { testo: FRASI.tuttiISal, href: '#/sal/emessi' } }),
   };

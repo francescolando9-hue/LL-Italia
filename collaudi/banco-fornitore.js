@@ -12,6 +12,8 @@ const { pathToFileURL } = require('url');
 
 const TOKEN = 'LLI-SEGN-collaudo-0830';
 const PIVA = { 41: 'IT00000000001', 42: 'IT00000000002', 43: 'IT00000000003', 45: 'ATU00000001' };
+// Il SAL è a livello Supervisiona, tranne per `sal`, che vede solo ciò che è girato a lui. Il Magazzino, che per le
+// persone nasce acceso, è spento a chi qui non ce l'ha.
 const PERSONE = {
   tutto: ['magazzino', 'stato-fatture', 'sal'],
   due: ['magazzino', 'stato-fatture'],
@@ -47,7 +49,7 @@ function datiFornitore() {
     Carichi: [
       carico(1, 'Colla per blocchi', '1204', '2026-12-22', 'foto-1204', { Quantita: 60, UnitaMisura: 'sacco' }), carico(2, 'Rete in fibra', '1204', '2026-12-22', 'foto-1204'),
       carico(3, 'Trasporto', '1204', '2026-12-22', 'foto-1204', { Natura: 'Prestazione' }),
-      carico(4, 'Tasselli', '1190', '2026-12-15', 'foto-1190', { Quantita: 4, UnitaMisura: 'scatola' }), carico(5, 'Tasselli', '1190', '2026-12-15', 'foto-1190', { Commessa: 'MAR' }),
+      carico(4, 'Tasselli', '1190', '2026-12-15', 'foto-1190', { Quantita: 4, UnitaMisura: 'confezione' }), carico(5, 'Tasselli', '1190', '2026-12-15', 'foto-1190', { Commessa: 'MAR' }),
       carico(6, 'Blocchi per tramezzi', '1183', '2026-12-11', 'foto-mai-letta', { Quantita: 5, UnitaMisura: 'bancale' }),
       ...[7, 8, 9, 10].map(n => carico(n, `Materiale ${n}`, `11${n}`, `2026-11-0${n - 5}`, `SenzaFoto-${n}`, { Commessa: 'MNG' })),
       carico(20, 'Trabattello', '900', '2026-12-10', 'SenzaFoto-20', { FornitoreRif: { Title: 'Gamma Noleggi srl' }, FornitoreRifId: 43, Natura: 'Nolo' }),
@@ -79,6 +81,8 @@ async function creaBancoFornitore({ browser, indirizzo, flow, aiuto }) {
   const { creaAnagraficaFornitori } = await imp('src/anagrafica-fornitori.js');
   const { creaListeMagazzino } = await imp('src/liste-magazzino.js');
   const { creaMagazzino } = await imp('src/magazzino.js');
+  const { conArchivioCarichi, creaDatabaseCarichi } = await imp('src/carichi-database.js');
+  const { creaDatabaseCarichiFinto, daListaADatabase } = await imp('collaudi/database-carichi-finto.js');
   const { creaListaStatoFatture } = await imp('src/lista-stato-fatture.js');
   const { creaStatoFatture } = await imp('src/stato-fatture.js');
   const { creaListeSal } = await imp('src/liste-sal.js');
@@ -111,9 +115,18 @@ async function creaBancoFornitore({ browser, indirizzo, flow, aiuto }) {
   datiSal.SalEmessiSalProva = [sal1(4, '2026-12-05'), sal1(3, '2026-11-08'), sal1(9, '2026-12-20', { PartitaIvaFornitore: null })];
   const salDi = colonne => creaSal({ identita, anagrafica, token: TOKEN, liste: creaListeSal({ sito, chiama: creaListeSalFinte({ dati: datiSal, colonne }).chiama }) });
   const sal = { con: salDi({ ...COLONNE, SalEmessiSalProva: [...COLONNE.SalEmessiSalProva, 'PartitaIvaFornitore'] }), senza: salDi(COLONNE) };
+  // I carichi dal database, come in esercizio: la lista non dice la natura (materiale, prestazione, noleggio).
+  const datiMagazzino = datiFornitore();
+  // Il database finto fa un fornitore per nome: qui due hanno lo stesso nome, quindi si passa il numero e il nome torna dopo.
+  const inTabella = daListaADatabase(datiMagazzino.Carichi.map(c => ({ ...c, FornitoreRif: { Title: `n. ${c.FornitoreRifId}` } })));
+  for (const f of inTabella.fornitori) f.Nome = datiMagazzino.Carichi.find(c => c.FornitoreRifId === f.IdLista).FornitoreRif.Title;
+  const carichi = creaDatabaseCarichiFinto(inTabella);
   const magazzino = creaMagazzino({
     identita, anagrafica, token: TOKEN,
-    liste: creaListeMagazzino({ sito, chiama: creaListeMagazzinoFinte({ dati: datiFornitore() }).chiama, attendi: async () => {}, scarica: async () => Buffer.alloc(0) }),
+    liste: conArchivioCarichi({
+      archivio: 'database', database: () => creaDatabaseCarichi({ interroga: carichi.interroga }),
+      liste: creaListeMagazzino({ sito, chiama: creaListeMagazzinoFinte({ dati: datiMagazzino }).chiama, attendi: async () => {}, scarica: async () => Buffer.alloc(0) }),
+    }),
   });
   const fatture = creaStatoFatture({ identita, anagrafica, token: TOKEN, lista: creaListaStatoFatture({ sito, chiama: creaListaFinta({ righe: righeFatture() }).chiama }) });
   const accesso = creaAccesso({ identita, token: TOKEN });
@@ -137,6 +150,12 @@ async function creaBancoFornitore({ browser, indirizzo, flow, aiuto }) {
   };
 
   const persone = await identita.elencoPersone();
+  for (const p of persone) {
+    const suoi = PERSONE[p.nome.replace('Persona ', '')];
+    const livelli = Object.fromEntries(Object.entries(p.livelli).filter(([m]) => suoi.includes(m)));
+    if (livelli.sal && p.nome !== 'Persona sal') livelli.sal = 'supervisiona';
+    await identita.salvaPersona({ ...p, scriviLivelli: true, livelli });
+  }
   const segnalazioni = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
   async function dispositivo(persona, opzioni, tema = '') {
     const t = await aiuto.nuovoTelefono(browser, opzioni);
