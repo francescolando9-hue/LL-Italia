@@ -23,6 +23,8 @@ export const FRASI = {
   nessunaBollaRecente: 'Nessuna bolla da registrare fra le più recenti.',
   nessunSalGirato: 'Nessun SAL di questo cantiere girato a te.',
   nessunSalRecente: 'Nessun SAL di questo cantiere fra i più recenti.',
+  // I non partiti non sono righe del riquadro, ma nello Storico o in «Da fare» ci sono.
+  salNonInviati: 'Ci sono SAL di questo cantiere non ancora inviati.',
   nessunaFoto: 'Nessuna foto arrivata negli ultimi 7 giorni per questo cantiere.',
 };
 
@@ -86,14 +88,18 @@ export function righeArrivi(risposta, cantiere, oggi = oggiRoma(), bolle = null)
 }
 
 export function righeSalDi(dati, cantiere, oggi = oggiRoma()) {
-  const suoi = base.partiti(dati).filter(x => x.commessa === cantiere).sort((a, b) => perData(b.data, a.data));
+  const delCantiere = x => x.commessa === cantiere;
+  const suoi = base.partiti(dati).filter(delCantiere).sort((a, b) => perData(b.data, a.data));
+  const vuoto = (dati.sal || []).some(delCantiere) ? FRASI.salNonInviati
+    : dati.supervisiona === false ? FRASI.nessunSalGirato
+      : dati.troncato ? FRASI.nessunSalRecente : base.FRASI.nessunSal;
   return {
     ...riquadro(suoi.map(x => ({
       titolo: x.fornitore || 'Fornitore non indicato',
       cosa: '',
       meta: [base.nomeSal(x), quando('emesso il', x.data, oggi)].filter(Boolean),
       href: base.emessoHref(x),
-    })), 'm', dati.supervisiona === false ? FRASI.nessunSalGirato : dati.troncato ? FRASI.nessunSalRecente : base.FRASI.nessunSal, Boolean(dati.troncato)),
+    })), 'm', vuoto, Boolean(dati.troncato)),
     senzaQuanti: true,
   };
 }

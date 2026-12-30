@@ -185,6 +185,12 @@ test('7: i SAL emessi del cantiere', () => {
   assert.equal(righeSalDi({ sal: [s('m', { commessa: 'MAR' })], troncato: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere fra i più recenti.');
   for (const troncato of [false, true]) assert.equal(righeSalDi({ sal: [], supervisiona: false, troncato }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere girato a te.');
   assert.equal(righeSalDi({ sal: [], supervisiona: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.');
+  // Un SAL del cantiere non ancora partito non è una riga, ma c'è: «Nessun SAL» non sarebbe vero.
+  for (const troncato of [false, true]) {
+    const fermo = righeSalDi({ sal: [pronto, s('m', { commessa: 'MAR' })], invioAttivo: true, troncato }, 'SNZ2.2', OGGI);
+    assert.deepEqual([fermo.righe.length, fermo.vuoto], [0, 'Ci sono SAL di questo cantiere non ancora inviati.']);
+  }
+  assert.equal(righeSalDi({ sal: [{ ...pronto, commessa: 'MAR' }], invioAttivo: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.', 'il non partito è di un altro cantiere');
 });
 
 test('8: le ultime foto', () => {
