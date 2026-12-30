@@ -392,7 +392,8 @@ function ricorda(passo) {
   passo.segni = new Map(passo.chiavi.map(k => [k, ricordaScelta({ chiave: k, ...passo.sospesa(k) }, improntaCodifica)]));
 }
 // Solo i ricordi di questo passo: una scelta data dopo sulla stessa fattura ha il suo.
-function dimentica(passo, chiavi = passo.chiavi) {
+// Le riletture e la chiusura del giro non hanno chiavi.
+function dimentica(passo, chiavi = passo.chiavi || []) {
   for (const k of chiavi) if (passo.segni && passo.segni.has(k)) dimenticaScelta(passo.segni.get(k));
 }
 // L'avviso «non è partita» vale finché la scelta non si ridà.

@@ -5,7 +5,8 @@
 // viaggio, fa partire le scelte con `keepalive`, ma il browser a volte le perde prima della rete. Qui la perdita è messa
 // apposta: la pagina chiama `fetch` con `keepalive` e non parte niente.
 //
-// PREVISIONE, scritta prima di girarlo (sul codice della 0.80.1 manca la frase: falliscono 1, 3, 5, 6, 7, 8 e 9).
+// PREVISIONE, scritta prima di girarlo (sul codice della 0.80.1 manca la frase: falliscono 1, 3, 5, 6, 7, 8 e 9;
+// fallisce anche 10, perché scelte-sospese.js lì non c'è).
 //   1  autorizzazione persa: alla riapertura la fattura è da autorizzare; passati i 15 secondi l'avviso dice quale non è
 //      partita; nessun evento; ridata, l'avviso va via, si scrive UN evento e sul dispositivo non resta niente;
 //      sul dispositivo né il fornitore né la chiave;
@@ -176,7 +177,7 @@ module.exports = {
       registro.controlla('dice solo l\'autorizzazione', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]) && eventi(k).length === 1, dette.join(' / '));
     });
 
-    registro.titolo('8 Il giro non si legge, e 9 «×»');
+    registro.titolo('8 Il giro non si legge');
     await conPagina(async ({ p, apri, scelta, regole, nomeDi, perdi, ricordo, ricarica, invecchia, perse, firma }) => {
       const k = await apri('101/2026');
       await perdi(true);
@@ -186,15 +187,28 @@ module.exports = {
       regole.push({ azione: 'giro', volte: 1, giu: true });
       let dette = await perse(18000);
       registro.controlla('nessun avviso, di nessun tipo, e resta ricordata', dette.length === 0 && await p.$('.gf-avviso') === null && await ricordo() !== '', dette.join(' / '));
+      regole.length = 0; // senza la rilettura il guasto resta lì, e colpirebbe la ricarica
       await invecchia(16000);
       await ricarica();
       dette = await perse();
       registro.controlla('alla lettura dopo lo dice', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]), dette.join(' / '));
+    });
+
+    registro.titolo('9 Chiuso con «×»');
+    await conPagina(async ({ p, apri, scelta, nomeDi, perdi, ricordo, ricarica, invecchia, perse, firma }) => {
+      const k = await apri('101/2026');
+      await perdi(true);
+      await scelta('a');
+      await firma();
+      await invecchia(16000);
+      await ricarica();
+      const dette = await perse();
       await p.click(`${AVVISO} .gf-chiudi-avviso`).catch(() => {});
       await p.waitForTimeout(300);
       const resta = await ricordo();
       await ricarica();
-      registro.controlla('chiuso con «×» non torna', dette.length === 1 && resta === '' && (await perse(3000)).length === 0, resta);
+      const dopo = await perse(3000);
+      registro.controlla('c\'era, e chiuso con «×» non torna', uguali(dette, [`${nomeDi(k)}: ${PERSA_A}`]) && resta === '' && dopo.length === 0, `prima: ${dette.join(' / ') || 'nessun avviso'}; dopo: ${dopo.join(' / ') || 'nessuno'}; sul dispositivo: ${resta || 'niente'}`);
     });
 
     registro.titolo('10 L\'evento atteso è quello della funzione');
