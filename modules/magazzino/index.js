@@ -413,9 +413,9 @@ function bolleDellOrdine(o, leg, commessa) {
 // Filtro «Giorno», lo stesso menù di «Cantiere»: si apre su «Ultimi 7 giorni».
 // Il giorno è quello di scatto, a Roma.
 export const GIORNI = [
-  { id: 'oggi', titolo: 'Oggi' },
-  { id: 'ieri', titolo: 'Ieri' },
-  { id: 'settimana', titolo: 'Ultimi 7 giorni' },
+  { id: 'oggi', titolo: 'Oggi', nellaFrase: ' oggi' },
+  { id: 'ieri', titolo: 'Ieri', nellaFrase: ' ieri' },
+  { id: 'settimana', titolo: 'Ultimi 7 giorni', nellaFrase: ' negli ultimi 7 giorni' },
   { id: 'tutte', titolo: 'Tutte' },
 ];
 export const GIORNO_INIZIALE = 'settimana';
@@ -668,7 +668,7 @@ function disegnaBolle(corpo, dati, pc, parametri, ritorno) {
       <colgroup><col class="mg-b-quando"><col class="mg-b-fornitore"><col class="mg-b-bolla"><col><col class="mg-b-fase"><col class="mg-b-stato"><col class="mg-c-apri"></colgroup>
       <thead><tr>${colonne.map(c => testaColonna(c, ordinePc)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
       <tbody>${ordinate(viste).map(rigaPc).join('')}</tbody></table></div>`
-      : `<p class="mg-pf-niente mg-arr-niente">${e(leg === null ? FRASI_BOLLE.soloMandante : FRASI_ARRIVATO.nessuno(campo.value.trim()))}</p>`}${piede(dati, bolle.length, 'bolle')}</section>`;
+      : `<p class="mg-pf-niente mg-arr-niente">${e(leg === null ? FRASI_BOLLE.soloMandante : FRASI_ARRIVATO.nessuno(campo.value.trim(), filtro))}</p>`}${piede(dati, bolle.length, 'bolle')}</section>`;
   };
 
   const disegna = () => {
@@ -1336,7 +1336,8 @@ export const FRASI_ARRIVATO = {
   // Da PC (30/12/2026): la ricerca e il conto delle bolle.
   cerca: 'Articolo, fornitore o bolla',
   // In «Bolle». In «Arrivato» una bolla di soli trasporti o noleggi c'è e non si mostra: si parla dei materiali.
-  nessuno: cercato => `Nessuna bolla con «${cercato}».`,
+  // Col periodo scelto la frase lo dice: fuori di lì la bolla può esserci. «Tutte» non ne ha.
+  nessuno: (cercato, filtro) => `Nessuna bolla con «${cercato}»${GIORNI.find(g => g.id === filtro)?.nellaFrase || ''}.`,
   nessunMateriale: cercato => `Nessun materiale arrivato con «${cercato}».`,
   conto: (viste, tutte, cercando) => `${cercando ? `${viste} di ` : ''}${tutte} ${tutte === 1 ? 'bolla' : 'bolle'}`,
 };
