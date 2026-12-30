@@ -109,5 +109,11 @@ export async function arrivatoIntanto(x) {
   return true;
 }
 
+// L'invio in sospeso aveva una nota, che non è stata tenuta: chi manda senza vederla va avvisato.
+export async function conNotaSospesa(x) {
+  const v = await mio(x);
+  return Boolean(v && v.conNota);
+}
+
 // Il server ha detto di no: la richiesta non c'è. Senza risposta, o con un guasto suo, non si sa.
 export const rifiutato = err => Boolean(err && err.stato >= 400 && err.stato < 500 && err.stato !== 429);

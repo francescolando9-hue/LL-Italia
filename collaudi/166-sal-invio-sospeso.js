@@ -23,7 +23,9 @@
 //  12  come il 9, ma lo stato non si rilegge: il riquadro dice «PDF non inviato», non tace (rosso su 818e13f);
 //  13  il cursore nella nota ancora vuota resta lì quando compare la frase (rosso su 818e13f);
 //  14  passo 4, persa con la nota: si apre l'anteprima col campo vuoto, senza il verde che manda subito (Designer,
-//      30/12/2026; rosso su 97dfdc2, dove il tocco sul verde mandava la mail senza la nota).
+//      30/12/2026; rosso su 97dfdc2, dove il tocco sul verde mandava la mail senza la nota);
+//  15  passo 4, persa con la nota, e il verde premuto prima dei 15 secondi (rosso su 7e4777d): non c'è → l'anteprima
+//      con la frase; è arrivata → «Parte …»; non si legge → lo dice. In nessun caso parte una mail.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -325,17 +327,21 @@ module.exports = {
     const oggi = new Date().toISOString();
     Object.assign(finte.dati.ConteggiSalProva.find(x => x.Title === finteMod.CHIAVE_A), { Stato: 'Emesso' });
     finte.dati.SalEmessiSalProva.push({ ...pulito, ID: 9700, Title: alfa3, NumeroSal: 3, DataSal: oggi, EmessoIl: oggi, UltimoGiro: oggi, ChiaveConteggio: finteMod.CHIAVE_A, PercorsoPdf: `Archivio/SL/${alfa3}.pdf` });
-    await f.goto(`${app.indirizzo}/index.html#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_A)}`);
-    await f.reload();
-    await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
-    await f.click('#sal-manda');
-    await f.fill('#sal-invio-nota', 'Nota di prova riservata');
-    await f.click('#sal-ant-manda');
-    await f.waitForSelector('#sal-invio-annullabile', { timeout: 15000 });
-    await f.waitForTimeout(400);
-    await invecchia(9000);
-    await f.reload();
-    await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
+    // Al passo 4: si chiede l'invio con la nota, si perde ricaricando, e la pagina è di nuovo lì col verde.
+    const perdiAlPasso4 = async (ms = 0) => {
+      await f.goto(`${app.indirizzo}/index.html#/sal/scheda?chiave=${encodeURIComponent(finteMod.CHIAVE_A)}`);
+      await f.reload();
+      await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
+      await f.click('#sal-manda');
+      await f.fill('#sal-invio-nota', 'Nota di prova riservata');
+      await f.click('#sal-ant-manda');
+      await f.waitForSelector('#sal-invio-annullabile', { timeout: 15000 });
+      await f.waitForTimeout(400);
+      if (ms) await invecchia(ms);
+      await f.reload();
+      await f.waitForSelector('#sal-manda-subito', { timeout: 20000 });
+    };
+    await perdiAlPasso4(9000);
     const detta14 = await avviso(12000);
     const aVideo = await f.evaluate(() => ({ nota: document.querySelector('#sal-invio-nota')?.value, verde: Boolean(document.querySelector('#sal-manda-subito')), fuoco: document.activeElement.id }));
     registro.controlla('la frase, l\'anteprima aperta col campo vuoto, senza «Invia al fornitore»; il cursore non si sposta', detta14 === CON_NOTA && aVideo.nota === '' && !aVideo.verde && aVideo.fuoco !== 'sal-invio-nota', `${detta14} ${JSON.stringify(aVideo)}`);
@@ -347,6 +353,24 @@ module.exports = {
     await f.click('#sal-ant-manda', { timeout: 3000 }).catch(() => {});
     await attendiStato('aperta');
     registro.controlla('riscritta la nota, al tocco parte UNA richiesta con la nota', chiamate === 1 && invii().length === 1 && invii()[0].Nota === 'Nota riscritta', `${conti()} «${(invii()[0] || {}).Nota}»`);
+
+    registro.titolo('15 Passo 4, persa con la nota: il verde premuto subito');
+    for (const caso of ['non c\'è', 'arrivata', 'non si legge']) {
+      await daCapo();
+      await perdi(true);
+      await perdiAlPasso4();
+      await perdi(false);
+      if (caso === 'arrivata') richieste.push({ ID: 9701, Title: alfa3, Tipo: 'InviaSal', Richiesta: new Date().toISOString(), Stato: 'Nuova' });
+      guasto = caso === 'non si legge';
+      const righe = invii().length;
+      await f.click('#sal-manda-subito');
+      const detta = caso === 'arrivata' ? String(await attendiStato('aperta')) : await avviso(8000);
+      const campo = await f.$eval('#sal-invio-nota', x => x.value).catch(() => null);
+      await f.waitForTimeout(6000); // oltre i 5 secondi di «Annulla»
+      const atteso = { 'non c\'è': detta === CON_NOTA && campo === '', arrivata: detta === 'true', 'non si legge': /non inviato/.test(detta) }[caso];
+      registro.controlla(`${caso}: lo dice, e non parte niente`, atteso && chiamate === 0 && invii().length === righe, `${detta} campo ${JSON.stringify(campo)} ${conti()}`);
+      guasto = false;
+    }
     await t.contesto.close();
   },
 };

@@ -30,7 +30,7 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
-import { ricorda, dimentica, esitoSospeso, arrivatoIntanto, rifiutato } from './invio-sospeso.js';
+import { ricorda, dimentica, esitoSospeso, arrivatoIntanto, conNotaSospesa, rifiutato } from './invio-sospeso.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
@@ -321,13 +321,13 @@ export function bloccoInvio(sezione, x, {
     if (manda) manda.addEventListener('click', () => { fase = 'anteprima'; avviso = null; disegna(); const n = sezione.querySelector('#sal-invio-nota'); if (n) n.focus(); });
     // «Invia al fornitore» del passo 4: subito il controllo, poi i 5 secondi di «Annulla».
     const subito = sezione.querySelector('#sal-manda-subito');
-    if (subito) subito.addEventListener('click', () => { if (fase !== 'riposo') return; fase = 'anteprima'; avviso = null; controlla(); });
+    if (subito) subito.addEventListener('click', () => { if (fase !== 'riposo') return; fase = 'anteprima'; avviso = null; controlla({ subito: true }); });
     const nota = sezione.querySelector('#sal-invio-nota');
     if (nota) nota.addEventListener('input', () => { notaScritta = nota.value; sezione.querySelector('#sal-ant-testo').textContent = mailDi(x, nota.value).testo; });
     const chiudi = sezione.querySelector('#sal-ant-chiudi');
     if (chiudi) chiudi.addEventListener('click', () => { fase = 'riposo'; avviso = null; disegna(); });
     const vai = sezione.querySelector('#sal-ant-manda');
-    if (vai) vai.addEventListener('click', controlla);
+    if (vai) vai.addEventListener('click', () => controlla());
     const annulla = sezione.querySelector('#sal-invio-annulla');
     if (annulla) annulla.addEventListener('click', ritira);
   };
@@ -339,14 +339,21 @@ export function bloccoInvio(sezione, x, {
       : { frase: TESTI_INVIO.nonInviato, tecnico, tipo: 'errore' };
   };
 
-  // Stato 3: rotellina mentre il server controlla, senza scrivere.
-  const controlla = async () => {
+  // Stato 3: rotellina mentre il server controlla, senza scrivere. `subito`: dal verde del passo 4, senza anteprima.
+  const controlla = async ({ subito = false } = {}) => {
     if (fase !== 'anteprima') return;
     fase = 'controllo';
     disegna();
     let gia = false;
     try {
       gia = await arrivatoIntanto(x);
+      // L'invio di prima aveva una nota e non c'è: non si manda senza, si apre l'anteprima per riscriverla.
+      if (!gia && subito && !notaScritta.trim() && await conNotaSospesa(x)) {
+        fase = 'anteprima';
+        avviso = { frase: TESTI_INVIO.nonPartitoNota, tipo: 'errore' };
+        if (sezione.isConnected) disegna();
+        return;
+      }
       if (!gia) gia = (await chiama('invia', { id: x.id, controlla: true, ...(s.caso === 'inviato' ? { ancora: true } : {}) })).gia === true;
     } catch (err) {
       fase = 'anteprima';
