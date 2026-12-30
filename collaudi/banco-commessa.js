@@ -69,7 +69,7 @@ function datiMagazzino() {
 function righeFatture() {
   const f = (ID, Stato, fa, x = {}) => ({
     ID, Title: 'Alfa Laterizi srl', Numero: `${7000 + ID}`, DataFattura: `${giorno(fa)}T12:00:00Z`, Commessa: PIENO, Commesse: PIENO, Societa: 'Società di prova', Totale: 100 + ID, Stato,
-    Scadenza: `${giorno(-20)}T12:00:00Z`, PagataIl: null, StatoMatrix: '', Fattura: '', Chiave: `IT00000000001|${7000 + ID}|${giorno(fa).slice(0, 4)}`, ...x,
+    Scadenza: `${giorno(-20)}T12:00:00Z`, PagataIl: null, StatoMatrix: '', Fattura: '', Chiave: `IT00000000001|TD01|${giorno(fa).slice(0, 4)}|${7000 + ID}`, ...x,
   });
   return [
     f(1, 'Scaduta', 60, { Commessa: 'MAR', Commesse: `MAR, ${PIENO}`, Scadenza: `${giorno(30)}T12:00:00Z`, Fattura: 'https://esempio.sharepoint.invalid/copie/7001.pdf' }),
@@ -188,7 +188,8 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
     const nome = p.nome.replace('Persona ', '');
     const livelli = Object.fromEntries(Object.entries(p.livelli).filter(([m]) => PERSONE[nome].includes(m)));
     if (livelli.sal && !SOLO_GIRATI.includes(nome)) livelli.sal = 'supervisiona';
-    // Coi livelli scritti, «Amministra l'app» non accende altri moduli: `fatture` resta con uno solo.
+    // La scheda della fattura vuole la Validazione fatture, che non è un modulo di questa pagina: `fatture` resta con uno solo.
+    if (AMMINISTRANO.includes(nome)) livelli['validazione-fatture'] = 'supervisiona';
     await identita.salvaPersona({ ...p, scriviLivelli: true, livelli, caselle: AMMINISTRANO.includes(nome) ? ['amministra'] : [] });
   }
   const segnalazioni = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
