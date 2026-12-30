@@ -23,6 +23,7 @@
 // file né percorsi a video).
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { scappaHtml } from '../../core/impostazioni.js';
+import { paginaCommessa } from '../../core/pagina-commessa.js';
 import { daPc } from '../../core/schermo.js';
 import { naviga } from '../../core/router.js';
 import { chiama, fraseDi, DA_RIPROVARE } from './servizio.js';
@@ -101,7 +102,7 @@ export const hrefScheda = chiave => `${ROTTA}/scheda?chiave=${encodeURIComponent
 export const hrefSospesa = id => `${ROTTA}/sospesa?id=${encodeURIComponent(id)}`;
 // La commessa porta allo Storico dei conteggi o agli Emessi del cantiere, col filtro per codice. `testo` è già scritto.
 export const commessaCollegata = (codice, parte, testo = codice) => (codice
-  ? `<a class="sal-nesso" href="${ROTTA}/${parte}?cantiere=${encodeURIComponent(codice)}">${e(testo)}<span class="sal-nesso-segno"></span></a>` : '');
+  ? `<a class="sal-nesso" href="${paginaCommessa(codice) || `${ROTTA}/${parte}?cantiere=${encodeURIComponent(codice)}`}">${e(testo)}<span class="sal-nesso-segno"></span></a>` : '');
 export const hrefEmesso = id => `${ROTTA}/emesso?id=${encodeURIComponent(id)}`;
 export const hrefSospeseDi = chiave => `${ROTTA}/sospese?conteggio=${encodeURIComponent(chiave)}&chiuse=1`;
 export const etichettaSal = x => [ok(x.numero) ? `SAL n. ${x.numero}` : 'SAL', x.serie].filter(Boolean).join(' · ');

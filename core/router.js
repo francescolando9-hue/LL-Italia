@@ -166,8 +166,8 @@ export function genitoreDi(hash) {
   if (SENZA_INDIETRO.has(percorso)) return '';
   if (SOPRA[percorso]) return SOPRA[percorso];
   const parti = percorso.replace(/^#\//, '').split('/').filter(Boolean);
-  // La pagina di un fornitore non sta sotto un modulo.
-  if (parti[0] === 'fornitore') return '#/home';
+  // Le pagine di un fornitore e di un cantiere non stanno sotto un modulo.
+  if (['fornitore', 'commessa'].includes(parti[0])) return '#/home';
   // `#/<modulo>` è la prima pagina del modulo; `#/<modulo>/…` sta sotto di lei.
   if (parti.length < 2) return '';
   // Le pagine di configurazione di un modulo arrivano da un link: niente Indietro.

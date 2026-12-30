@@ -15,6 +15,8 @@
 //   7  SAL: la commessa porta allo Storico del cantiere dal conteggio, agli Emessi dal SAL emesso;
 //   8  al telefono: gli stessi collegamenti, alti almeno 56 da premere, niente che esce di lato;
 //   9  nessun errore in console.
+// Dalla 0.84.0 la commessa porta alla pagina «Commessa» a chi ha almeno due suoi moduli, come Mario Rossi: 2, 5, 6 e 7
+// aspettano `#/commessa/…`. Con un modulo solo la destinazione resta quella di prima (collaudo 176).
 const { creaBanco } = require('./banco-usabilita');
 const aiuto = require('./aiuto');
 const { SCANSIONE_ZONE } = require('./scansioni');
@@ -95,7 +97,7 @@ module.exports = {
 
       registro.titolo('2 Dalla scheda');
       const hC = await href(p, '.sf-v-cantiere a');
-      registro.controlla('la commessa porta allo Stato fatture del cantiere', hC === '#/stato-fatture?cantiere=CED', hC);
+      registro.controlla('la commessa porta alla pagina del cantiere', hC === '#/commessa/CED', hC);
       const hP = await href(p, '.sf-v-prec-numero a');
       const numeroP = (await testo(p, '.sf-v-prec-numero')).replace(/\s*›$/, '');
       registro.controlla('il numero di una precedente è un collegamento', SCHEDA.test(hP), hP);
@@ -159,7 +161,7 @@ module.exports = {
       const hF = await href(p, '.gf-numero-scheda a');
       registro.controlla('il numero porta alla scheda', SCHEDA.test(hF), hF);
       const hFc = await href(p, '[data-campo-testo="commessa"] a, .gf-codifiche-date a');
-      registro.controlla('la commessa codificata porta allo Stato fatture del cantiere', /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(hFc), hFc);
+      registro.controlla('la commessa codificata porta alla pagina del cantiere', /^#\/commessa\/[A-Z0-9.]+$/.test(hFc), hFc);
       const hFatto = await clic(p, '.gf-numero-scheda a');
       const vistoG = await scheda(p);
       registro.controlla('si apre la scheda della fattura del giro', hFatto && vistoG.includes('101/2026'), vistoG);
@@ -179,7 +181,7 @@ module.exports = {
       const conNumero = righeDp.filter(r => SCHEDA.test(r.numero));
       registro.controlla('chi può: il numero apre la scheda, la commessa accanto è testo', conNumero.length > 0 && conNumero.every(r => !r.commesse.length), JSON.stringify(righeDp).slice(0, 400));
       registro.controlla('nessuna riga con più di due collegamenti; dove il numero non c\'è la commessa porta al cantiere', righeDp.every(r => r.comandi <= 2)
-        && righeDp.filter(r => !r.numero).every(r => r.commesse.every(h => /^#\/stato-fatture\?cantiere=[A-Z0-9.]+$/.test(h))), JSON.stringify(righeDp.filter(r => !r.numero)).slice(0, 400));
+        && righeDp.filter(r => !r.numero).every(r => r.commesse.every(h => /^#\/commessa\/[A-Z0-9.]+$/.test(h))), JSON.stringify(righeDp.filter(r => !r.numero)).slice(0, 400));
       const R = await dispositivo('Paola Riva');
       await vai(R.pagina, '#/da-pagare', '.dp-elenco');
       registro.controlla('la contabilità vede testo', await R.pagina.$$eval('.dp-elenco tbody tr', x => x.length).catch(() => 0) > 0 && await R.pagina.$$eval('.dp-elenco a', x => x.length) === 0);
@@ -190,7 +192,7 @@ module.exports = {
       await p.waitForFunction(() => (document.querySelector('#sal-titolo')?.innerText || '').length > 0, null, { timeout: 10000 }).catch(() => {});
       const titolo = await testo(p, '#sal-titolo');
       const hS = await href(p, '#sal-titolo a');
-      registro.controlla('conteggio: la commessa del titolo porta allo Storico del cantiere', /^#\/sal\/storico\?cantiere=[A-Z0-9.]+$/.test(hS) && titolo.includes(decodeURIComponent(hS.split('=')[1])), `${titolo} · ${hS}`);
+      registro.controlla('conteggio: la commessa del titolo porta alla pagina del cantiere', /^#\/commessa\/[A-Z0-9.]+$/.test(hS) && titolo.includes(decodeURIComponent(hS.split('/')[2])), `${titolo} · ${hS}`);
       // Dove il testo ha uno spazio fra due pezzi (il collegamento, «n. 2»), a video ci dev'essere: da PC il titolo è un flex, che li toglie.
       const attaccati = await p.$eval('#sal-titolo', h => {
         const giro = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
@@ -210,18 +212,21 @@ module.exports = {
       });
       registro.controlla('conteggio: gli spazi del titolo si vedono, anche da PC', attaccati.quanti >= 3 && attaccati.male.length === 0, JSON.stringify(attaccati));
       await clic(p, '#sal-titolo a');
-      await p.waitForSelector('#sal-tabella tbody tr', { timeout: 10000 }).catch(() => {});
-      registro.controlla('lo Storico si apre filtrato, col conteggio', await hash(p) === hS && await p.$$eval('#sal-tabella tbody tr', x => x.length).catch(() => 0) > 0, await hash(p));
+      await p.waitForSelector('.pu-riquadro', { timeout: 10000 }).catch(() => {});
+      registro.controlla('il clic apre la pagina del cantiere', await hash(p) === hS && Boolean(await p.$('.pu-riquadro')), await hash(p));
+      const storico = `#/sal/storico?cantiere=${hS.split('/')[2]}`;
+      await vai(p, storico, '#sal-tabella tbody tr');
+      registro.controlla('lo Storico si apre filtrato, col conteggio', await hash(p) === storico && await p.$$eval('#sal-tabella tbody tr', x => x.length).catch(() => 0) > 0, await hash(p));
       await vai(p, '#/sal/emessi', 'a[href^="#/sal/emesso?id="]');
       await p.$eval('a[href^="#/sal/emesso?id="]', a => a.click()).catch(() => {});
       await p.waitForSelector('#sal-meta-emesso', { timeout: 10000 }).catch(() => {});
       const hE = await href(p, '#sal-meta-emesso a');
-      registro.controlla('SAL emesso: la commessa porta agli Emessi del cantiere', /^#\/sal\/emessi\?cantiere=[A-Z0-9.]+$/.test(hE), hE);
+      registro.controlla('SAL emesso: la commessa porta alla pagina del cantiere', /^#\/commessa\/[A-Z0-9.]+$/.test(hE), hE);
       await vai(p, '#/sal/sospese?chiuse=1', '.sal-voce-sospesa');
       const conCommessa = await p.$$eval('a.sal-voce-sospesa[href^="#/sal/sospesa?id="]', x => x.map(a => a.getAttribute('href')));
       let hR = '';
       for (const h of conCommessa.slice(0, 4)) { await vai(p, h, '#sal-titolo'); hR = await href(p, '.sal-meta a'); if (hR) break; }
-      registro.controlla('riga del registro: la commessa porta allo Storico del cantiere', /^#\/sal\/storico\?cantiere=[A-Z0-9.]+$/.test(hR), `${conCommessa.length} righe · ${hR}`);
+      registro.controlla('riga del registro: la commessa porta alla pagina del cantiere', /^#\/commessa\/[A-Z0-9.]+$/.test(hR), `${conCommessa.length} righe · ${hR}`);
 
       registro.titolo('8 Al telefono');
       const T = await dispositivo('Mario Rossi', true);
