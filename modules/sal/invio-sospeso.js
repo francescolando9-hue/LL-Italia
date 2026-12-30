@@ -75,15 +75,27 @@ async function mio(x) {
   return v && v.chi === chi ? { sal, ...v } : null;
 }
 
-// Per il riquadro, con `x` appena letto dal server: null se non c'è niente da dire (e se la richiesta è arrivata si
-// dimentica); { fra } se è presto per saperlo, e fra quei millisecondi si rilegge; { conNota } se non è partito.
-export async function esitoSospeso(x) {
+const aspetta = ms => new Promise(r => { setTimeout(r, ms); });
+async function rileggi(x) {
+  const { sal = [] } = await chiama('emessi');
+  return sal.find(y => y.id === x.id) || null;
+}
+
+// Per il riquadro: null se non c'è niente in sospeso. Altrimenti aspetta che siano passati i 15 secondi, POI rilegge lo
+// stato (uno letto prima non vale) e torna { segno, invio } se la richiesta è arrivata, { conNota } se non è partito.
+// Se non si legge lancia l'errore: non si sa, e resta ricordato. `vivo`: il riquadro c'è ancora?
+export async function esitoSospeso(x, vivo = () => true) {
   const v = await mio(x);
   if (!v) return null;
-  if (!comePrima(x, v)) { dimentica(v); return null; }
   const passati = Date.now() - v.quando;
   // Un'ora nel futuro (orologio spostato) vale come passata.
-  return passati >= 0 && passati < ATTESA_MS ? { fra: ATTESA_MS - passati } : { conNota: v.conNota === true };
+  if (passati >= 0 && passati < ATTESA_MS) await aspetta(ATTESA_MS - passati);
+  if (!vivo()) return null;
+  const ora = await rileggi(x);
+  // Intanto si è premuto di nuovo, o annullato: quell'invio non è più in sospeso.
+  const adesso = await mio(x);
+  if (!ora || !adesso || adesso.tentativo !== v.tentativo) return null;
+  return comePrima(ora, v) ? { conNota: v.conNota === true } : { segno: v, invio: ora.invio };
 }
 
 // Si preme di nuovo: vero se intanto la richiesta di prima è arrivata, e allora non si manda. Con «Invia di nuovo» il
@@ -91,7 +103,11 @@ export async function esitoSospeso(x) {
 export async function arrivatoIntanto(x) {
   const v = await mio(x);
   if (!v) return false;
-  const { sal = [] } = await chiama('emessi');
-  const ora = sal.find(y => y.id === x.id);
-  return Boolean(ora) && !comePrima(ora, v);
+  const ora = await rileggi(x);
+  if (!ora || comePrima(ora, v)) return false;
+  dimentica(v);
+  return true;
 }
+
+// Il server ha detto di no: la richiesta non c'è. Senza risposta, o con un guasto suo, non si sa.
+export const rifiutato = err => Boolean(err && err.stato >= 400 && err.stato < 500 && err.stato !== 429);

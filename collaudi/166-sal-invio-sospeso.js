@@ -17,7 +17,9 @@
 //   6  sul dispositivo c'è un'altra persona: a lei niente, a quella di prima sì;
 //   7  lo stato non si legge: nessuna frase, resta ricordato; alla lettura dopo lo dice;
 //   8  dopo un giorno si dimentica;
-//   9  la pagina si nasconde e torna senza ricaricarsi: lo dice, e nessuna chiamata.
+//   9  la pagina si nasconde e torna senza ricaricarsi: lo dice, e nessuna chiamata;
+//  10  una nota che si sta scrivendo quando passano i 15 secondi non si perde;
+//  11  «Invia di nuovo» scritto, risposta persa a pagina aperta, il giro la lavora: il tocco dopo non ne manda un'altra.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -55,12 +57,17 @@ module.exports = {
     const liste = creaListeSal({ sito: 'https://esempio.sharepoint.invalid/sites/prova', chiama: finte.chiama, ora: () => Date.now() + 11 * 60 * 1000 });
     const sal = creaSal({ identita, liste, token: TOKEN });
     const acc = creaAccesso({ identita, token: TOKEN });
+    let letture = 0; // quelle non riuscite
+    let perdiRisposta = false; // l'invio si scrive, la risposta no
     let guasto = false; // la lettura dei SAL emessi non riesce
     let chiamate = 0; // gli `invia` veri arrivati al server
     flow.stato.risposte = async (dati, _n, url) => {
-      if (guasto && url.startsWith('/sal') && dati.azione === 'emessi') return { stato: 502, corpo: { esito: 'errore_lista' } };
+      if (guasto && url.startsWith('/sal') && dati.azione === 'emessi') { letture += 1; return { stato: 502, corpo: { esito: 'errore_lista' } }; }
       if (url.startsWith('/sal')) {
-        if (dati.azione === 'invia' && !(dati.parametri || {}).controlla) chiamate += 1;
+        if (dati.azione === 'invia' && !(dati.parametri || {}).controlla) {
+          chiamate += 1;
+          if (perdiRisposta) { await sal.gestisci(dati, { registra: () => {} }); return { stato: 502, corpo: { esito: 'errore_lista' } }; }
+        }
         return sal.gestisci(dati, { registra: () => {} });
       }
       if (url.startsWith('/accesso')) return acc.gestisci(dati);
@@ -228,10 +235,11 @@ module.exports = {
     registro.titolo('7 Lo stato non si legge');
     await daCapo();
     await chiedi();
-    await invecchia(16000);
+    await invecchia(8000);
+    await apri(); // il riquadro si disegna; la rilettura, dopo i 15 secondi, non riesce
     guasto = true;
-    await f.reload();
-    registro.controlla('nessuna frase, e resta ricordato', (await avviso(5000)) === '' && (await sulDispositivo()) !== '');
+    letture = 0;
+    registro.controlla('nessuna frase, e resta ricordato', (await avviso(12000)) === '' && letture > 0 && (await sulDispositivo()) !== '', `${letture} letture non riuscite`);
     guasto = false;
     await apri();
     registro.controlla('alla lettura dopo lo dice, e nessuna chiamata', (await avviso()) === NON_PARTITO && chiamate === 0, conti());
@@ -255,6 +263,30 @@ module.exports = {
     await visibile('visible');
     const tornata = await f.waitForFunction(x => document.querySelector('#sal-invio-avviso')?.innerText.trim() === x, NON_PARTITO, { timeout: 35000 }).then(() => true).catch(() => false);
     registro.controlla('lo dice, e nessuna chiamata', tornata && chiamate === 0, conti());
+
+    registro.titolo('10 Una nota a metà quando passano i 15 secondi');
+    await daCapo();
+    await chiedi();
+    await invecchia(9000);
+    await apri();
+    await f.click('#sal-manda');
+    await f.fill('#sal-invio-nota', 'Nota a metà');
+    await f.waitForTimeout(9000);
+    registro.controlla('la nota è ancora lì', (await f.$eval('#sal-invio-nota', x => x.value).catch(() => '')) === 'Nota a metà');
+
+    registro.titolo('11 «Invia di nuovo», risposta persa a pagina aperta');
+    await daCapo();
+    Object.assign(emesso, { InviatoIl: '2026-11-26T08:00:00Z', InviatoA: 'prova@alfa.invalid', EsitoInvio: 'Inviato' });
+    richieste.push({ ID: 8000, Title: ALFA1, Tipo: 'InviaSal', Richiesta: '2026-11-26T07:50:00Z', Stato: 'Fatta' });
+    await perdi(false);
+    perdiRisposta = true;
+    await chiedi();
+    const errore11 = await avviso(9000);
+    perdiRisposta = false;
+    invii().forEach(x => { x.Stato = 'Fatta'; });
+    await f.click('#sal-ant-manda');
+    await f.waitForTimeout(8000);
+    registro.controlla('una richiesta sola, anche ripremendo', /non inviato/.test(errore11) && chiamate === 1 && invii().length === 2, `${errore11} ${conti()}`);
     await t.contesto.close();
   },
 };

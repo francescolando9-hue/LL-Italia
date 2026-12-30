@@ -30,7 +30,7 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { nascondiTecnico } from '../../core/tecnico.js';
 import { chiama, prepara, invia as inviaPreparata, fraseDi } from './servizio.js';
-import { ricorda, dimentica, esitoSospeso, arrivatoIntanto } from './invio-sospeso.js';
+import { ricorda, dimentica, esitoSospeso, arrivatoIntanto, rifiutato } from './invio-sospeso.js';
 import {
   quandoParte, fraseParte, statoInvio, daInviare, TESTI_PASSI, numeroUnito,
 } from './passi.js';
@@ -413,27 +413,37 @@ export function bloccoInvio(sezione, x, {
       avviso = null;
       fase = 'riposo';
     } catch (err) {
-      // Senza risposta del server non si sa se è arrivata: resta ricordata, e chi rilegge lo dice.
-      const incerto = keepalive && !(err && err.stato);
-      if (!incerto) dimentica(sospeso);
+      // Senza un no del server non si sa se è arrivata: resta ricordata, e chi rilegge lo dice.
+      if (rifiutato(err)) dimentica(sospeso);
+      else verificaSospeso();
       errore(err);
       fase = 'anteprima';
-      if ((incerto && !notaScritta.trim()) || ['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
+      // In chiusura, senza risposta, si aspetta la rilettura prima di dire com'è andata.
+      if (keepalive && !(err && err.stato) && !notaScritta.trim()) { avviso = null; fase = 'riposo'; }
+      if (['gia_inviato', 'sal_non_trovato'].includes(err && err.caso)) ridisegna();
     }
     if (sezione.isConnected) disegna();
   };
 
-  // Un invio di prima rimasto in sospeso: è arrivato, è presto per saperlo (si rilegge fra poco), o non è partito.
-  esitoSospeso(x).then(r => {
-    if (!r) return;
-    const libero = () => sezione.isConnected && (fase === 'riposo' || (fase === 'anteprima' && !notaScritta.trim()));
-    if (r.fra) {
-      setTimeout(() => { if (libero()) ridisegna(); }, r.fra);
-    } else if (libero()) {
-      avviso = { frase: r.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
-      disegna();
-    }
-  }).catch(() => { /* non si sa: non si dice niente */ });
+  // Un invio rimasto in sospeso: passati i 15 secondi si rilegge lo stato e si aggiorna solo questo riquadro, mai la
+  // pagina, e solo se intanto non si sta facendo altro. Se no, lo ricontrolla chi preme (`arrivatoIntanto`).
+  const verifica = async () => {
+    const mandata = notaScritta;
+    const r = await esitoSospeso(x, () => sezione.isConnected);
+    if (!r || !sezione.isConnected || !['riposo', 'anteprima'].includes(fase) || notaScritta !== mandata) return;
+    if (r.invio) {
+      dimentica(r.segno);
+      x.invio = r.invio;
+      s = statoInvio(x);
+      notaScritta = '';
+      fase = 'riposo';
+      avviso = null;
+    } else if (avviso) return; // l'errore è già a video, con la nota ancora scritta
+    else avviso = { frase: r.conNota ? TESTI_INVIO.nonPartitoNota : TESTI_INVIO.nonPartito, tipo: 'errore' };
+    disegna();
+  };
+  const verificaSospeso = () => { verifica().catch(() => { /* non si sa: non si dice niente */ }); };
+  verificaSospeso();
 
   if (apri && (s.caso === 'mai' || (s.caso === 'errore' && !s.aMano))) fase = 'anteprima';
   disegna();
