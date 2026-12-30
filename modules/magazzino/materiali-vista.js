@@ -2,7 +2,7 @@
 // telefono righe che si aprono. I conti stanno in materiali.js.
 import { scappaHtml } from '../../core/impostazioni.js';
 import { etichettaFase } from '../../core/fasi.js';
-import { conUnita } from '../../core/unita.js';
+import { conUnita, unitaAttaccate } from '../../core/unita.js';
 import { fornitoreHtml, numeroBolla, fotoDelleBolle, senzaFoto, giornoDiRoma, SENZA_FORNITORE } from './fornitori.js';
 import {
   prepara, filtraMateriali, consegneDi, avvisi, fraseVuoto, fraseFuori, fraseNessuno, quandoCorto, SENZA_FASE, SENZA_FILTRI, SCRITTA_ARRIVATO,
@@ -17,7 +17,7 @@ const quantitaHtml = (n, unita, classe = '') => `<span class="mg-mat-q${typeof n
 const avviso = a => `<span class="mg-mat-avviso${a.tipo === 'incompleto' ? ' mg-mat-incompleto' : ''}">${e(a.testo)}</span>`;
 // La riga da cui si leggono numero e foto: la prima con la chiave di una foto.
 const dellaBolla = righe => righe.find(r => r.idClient && !senzaFoto(r)) || righe.find(r => r.bolla) || righe[0];
-const descrizione = r => (r.articolo ? e(r.articolo) : '—');
+const descrizione = r => (r.articolo ? e(unitaAttaccate(r.articolo)) : '—');
 const postoBolla = (r, numero) => {
   const dentro = numero(r);
   return dentro ? `<span class="mg-num-bolla" data-num-bolla="${r.id}">${dentro}</span>` : '';

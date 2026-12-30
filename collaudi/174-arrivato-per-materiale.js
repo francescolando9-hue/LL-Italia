@@ -17,6 +17,8 @@
 //      intera anche a riga chiusa: due lastre diverse solo per lo spessore si distinguono senza aprire;
 //      da PC, con una descrizione lunga aperta, nessuna parola delle consegne si spezza, e il riquadro
 //      «non disponibili» è staccato dalle linguette (difetti visti nelle schermate del 30/12);
+//      numero e unità non si staccano («13 mm»); da PC la consegna sola senza foto sta su due righe al
+//      più, nessuna col punto in fondo;
 //   7  funzioni di prima (400) e carichi sulla lista (409): la frase, e «Per data» si apre;
 //   8  da PC a 1024 e a 1920 niente di lato; chiaro e scuro; nessun errore in console.
 const path = require('path');
@@ -147,10 +149,11 @@ module.exports = {
         fine.setEnd(parole, parole.length);
         const a = fine.getBoundingClientRect();
         const b = n.getBoundingClientRect();
-        return { fine: fine.toString(), siVede: a.bottom <= b.bottom + 1 && a.right <= b.right + 1 && n.scrollHeight <= n.clientHeight + 1 };
+        return { fine: fine.toString().replace('\u00a0', ' '), unita: fine.getClientRects().length === 1, siVede: a.bottom <= b.bottom + 1 && a.right <= b.right + 1 && n.scrollHeight <= n.clientHeight + 1 };
       }));
       registro.controlla(`${largo}: nessuna riga aperta`, (await p.$$('[aria-expanded="true"]')).length === 0);
       registro.controlla(`${largo}: quattro lastre, lo spessore si vede su tutte`, nomi.map(n => n.fine).sort().join('|') === '13 mm|15 mm|18 mm|20 mm' && nomi.every(n => n.siVede), JSON.stringify(nomi));
+      registro.controlla(`${largo}: «13 mm» non si stacca`, nomi.length === 4 && nomi.every(n => n.unita), JSON.stringify(nomi));
       registro.controlla(`${largo}: coi nomi lunghi niente di lato`, await diLato(p) <= 0, String(await diLato(p)));
     }
 
@@ -158,6 +161,32 @@ module.exports = {
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-linguetta');
     await vai(F, VISTA, VOCE);
     await collegati(f);
+    for (const larga of [1366, 1536, 1920]) {
+      await f.setViewportSize({ width: larga, height: 900 });
+      // Le righe vere del testo: numeri con la loro unità, e la cella della consegna sola senza foto.
+      const viste = await f.$$eval('tr.mg-arr-riga', x => x.map(tr => {
+        const righeDi = nodo => {
+          const giro = document.createTreeWalker(nodo, NodeFilter.SHOW_TEXT);
+          const righe = new Map();
+          for (let n = giro.nextNode(); n; n = giro.nextNode()) {
+            for (let i = 0; i < n.data.length; i += 1) {
+              const r = document.createRange();
+              r.setStart(n, i);
+              r.setEnd(n, i + 1);
+              const q = r.getClientRects()[0];
+              if (!q || q.width === 0) continue;
+              const riga = Math.round(q.bottom / 8);
+              righe.set(riga, (righe.get(riga) || '') + n.data[i]);
+            }
+          }
+          return [...righe.values()].map(t => t.replace(/\s+/g, ' ').trim());
+        };
+        return { nome: righeDi(tr.cells[0]), bolla: righeDi(tr.cells[4]) };
+      }));
+      registro.controlla(`${larga}: «13 mm» non si stacca`, viste.length === 4 && viste.every(v => /\d mm$/.test(v.nome[v.nome.length - 1]) && !v.nome.some(t => /^mm/.test(t))), JSON.stringify(viste.map(v => v.nome.slice(-1))));
+      registro.controlla(`${larga}: senza foto due righe al più, senza il punto in fondo`, viste.length === 4 && viste.every(v => v.bolla.length <= 2 && /n\. B\/\d+$/.test(v.bolla[0]) && v.bolla[1] === 'foto non trovata') && viste.filter(v => v.bolla[0].startsWith('1 · ')).length === 2, JSON.stringify(viste.map(v => v.bolla)));
+    }
+    await f.setViewportSize(PC.viewport);
     await f.click('tr[data-materiale] > td:first-child');
     const spezzate = await f.$$eval('.mg-mat-righe tbody td', x => x.flatMap(td => {
       const giro = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);

@@ -433,8 +433,15 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-c-ultima { width: 112px; }
 .mg-materiali > tbody > tr.mg-arr-riga > td { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
 .mg-materiali > tbody > tr.mg-arr-riga > td.mg-arr-apri { padding: 0; }
-.mg-mat-una { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 4px; }
-.mg-mat-una > .mg-num-bolla { justify-content: center; margin: -10px 0; font-size: inherit; }
+/* Una consegna sola: «1 · n. 101 ›» di seguito. Senza collegamento la frase sta sotto il numero, senza
+   il punto in fondo alla riga: vale per tutte le bolle di queste tabelle. */
+.mg-materiali .mg-num-punto { display: none; }
+.mg-materiali .mg-num-frase { display: block; }
+.mg-mat-una > .mg-num-bolla { display: inline; margin: 0; font-size: inherit; }
+.mg-mat-una > .mg-num-bolla > span { padding: 0; }
+.mg-mat-una > .mg-num-bolla > a { margin: -10px 0; }
+.mg-mat-una > .mg-num-bolla > a + a { margin-left: 12px; }
+.mg-mat-una > .mg-num-bolla > a ~ span { display: block; }
 .mg-tabella tr.mg-mat-sotto > th { height: 40px; padding: 0 20px; text-align: left; border-bottom: 1px solid var(--app-divisorio); }
 .mg-mat-righe { max-width: 1040px; }
 .mg-tabella .mg-mat-righe td { border-bottom: 1px solid var(--app-divisorio); overflow-wrap: break-word; }
@@ -444,4 +451,5 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 @media (any-pointer: coarse) {
   .mg-mat-acceso, .mg-mat-accesi .btn, .mg-mat-comandi .btn, .mg-materiali .mg-ordina { min-height: 56px; }
   .mg-mat-via { min-height: 56px; margin: -17px 0; }
+  .mg-mat-una > .mg-num-bolla > a { margin: -16px 0; }
 }

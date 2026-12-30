@@ -22,7 +22,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vistaMateriali } from '../src/magazzino.js';
 import { righeDalDatabase } from './magazzino-materiali-righe.js';
-import { conUnita, nomeUnita } from '../../core/unita.js';
+import { conUnita, nomeUnita, unitaAttaccate } from '../../core/unita.js';
 import {
   prepara, filtraMateriali, ricalcola, consegneDi, avvisi, nonDisponibili, fraseVuoto, fraseFuori, SENZA_FASE, SENZA_FILTRI, quandoCorto,
 } from '../../modules/magazzino/materiali.js';
@@ -153,6 +153,10 @@ test('7 le unità: plurale da un elenco chiuso, il resto com\'è', () => {
     [1500, 'cad.', '1.500 cad.'], [3, 'scatole', '3 scatole'], [4, '', '4']];
   for (const [n, u, atteso] of casi) assert.equal(conUnita(n, u).replace(/\u00a0/g, ' '), atteso);
   assert.equal(conUnita(null, 'sacco'), 'Quantità non indicata');
+  // Nella descrizione il numero non si stacca dalla sua unità; il resto va a capo come sempre.
+  assert.equal(unitaAttaccate('Lastra 1200 × 3000 mm, spessore 13 mm'), 'Lastra 1200 × 3000\u00a0mm, spessore 13\u00a0mm');
+  assert.equal(unitaAttaccate('Rotolo 25 M² da 4 KG'), 'Rotolo 25\u00a0M² da 4\u00a0KG');
+  for (const x of ['Tubo 20 multistrato', 'Blocchi 30 color grigio', 'Classe 2 lastre', '13mm']) assert.equal(unitaAttaccate(x), x);
   assert.deepEqual([nomeUnita('sacco'), nomeUnita('pz'), nomeUnita('constructor')], ['sacchi', 'pz', 'constructor']);
 });
 

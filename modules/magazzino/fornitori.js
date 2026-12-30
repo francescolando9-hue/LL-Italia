@@ -99,7 +99,7 @@ export function numeroBolla(c, { commessa, prefisso = '', vuoto = '', fotoDi = n
   if (!c.bolla && !chiave) return vuoto;
   const scritto = `${prefisso}${c.bolla ? numeroDi(c.bolla) : 'senza numero'}`;
   // La frase non si spezza: se non sta sulla riga va a capo intera, dopo «·».
-  const conFrase = frase => `<span>${e(scritto)} · <span class="mg-num-frase">${e(frase)}</span></span>`;
+  const conFrase = frase => `<span>${e(scritto)}<span class="mg-num-punto"> · </span><span class="mg-num-frase">${e(frase)}</span></span>`;
   if (senzaFoto(c)) return conFrase(FRASI_SENZA_COLLEGAMENTO.senzaFoto);
   if (!chiave || !fotoDi) return `<span>${e(scritto)}</span>`;
   const { foto, mancanti } = fotoDi(c);
