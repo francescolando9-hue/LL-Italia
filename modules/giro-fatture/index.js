@@ -465,7 +465,10 @@ function togliDagliInvii(chiavi, quali) {
     const sue = p.chiavi.filter(k => chiavi.includes(k));
     if (!sue.length) return false;
     tolte.push(...sue);
-    dimentica(p, sue); // non parte, e si dice qui
+    // Non parte, e si dice qui. Ma se la pagina si sta chiudendo (la codifica cade per quello) non lo legge nessuno: si
+    // dimentica fra due secondi, e in una pagina chiusa non succede.
+    const fermati = { segni: p.segni, chiavi: sue };
+    setTimeout(() => dimentica(fermati), 2000);
     p.togli(sue);
     if (p.chiavi.length) return false;
     p.partita = true; // non deve più partire
