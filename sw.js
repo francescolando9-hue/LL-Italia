@@ -2,7 +2,7 @@
 // Da cambiare a ogni rilascio INSIEME a VERSIONE_CODICE in core/versione.js:
 // quella dice cosa sta girando, questa cosa è installato, e l'app avvisa
 // quando non coincidono.
-const VERSIONE = '0.80.1';
+const VERSIONE = '0.80.2';
 const CACHE = `llitalia-${VERSIONE}`;
 // Il decodificatore HEIC (circa 2 MB, `core/vendor/libheif/`) sta in una cache a
 // parte, col numero della SUA versione e non quello dell'app: non si riscarica a
@@ -26,6 +26,7 @@ const RISORSE = [
   './core/barra-moduli.js',
   './core/riquadri.js',
   './core/riga-errore.js',
+  './core/sospesi.js',
   './core/tema.js',
   './core/app.js',
   './core/modulo-non-attivo.js',
@@ -151,6 +152,7 @@ const RISORSE = [
   './modules/giro-fatture/index.js',
   './modules/giro-fatture/da-pagare.js',
   './modules/giro-fatture/servizio.js',
+  './modules/giro-fatture/scelte-sospese.js',
   './modules/giro-fatture/giro-fatture.css',
   './modules/giro-fatture/da-pagare.css',
   './core/giri.js',

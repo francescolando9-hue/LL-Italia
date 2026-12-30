@@ -33,6 +33,8 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga, ridisegnaRotta } from '../../core/router.js';
 import { registrato, moduloAcceso, statoAccesso, supervisiona } from '../../core/accesso.js';
+import { rifiutato } from '../../core/sospesi.js';
+import { ricorda as ricordaScelta, dimentica as dimenticaScelta, dimenticaDi, sceltePerse } from './scelte-sospese.js';
 import { riquadroRiepilogo } from '../../core/home.js';
 import { daPc } from '../../core/schermo.js';
 import { creaManiglia, ricordata, stringi } from '../../core/larghezze.js';
@@ -495,9 +497,71 @@ const inVolo = new Set();
 // `corrente` già partita da sola è fra quelle in volo; fermata, non è più un invio: contarla farebbe aspettare a vuoto.
 const inAttesa = () => [...inVolo, ...(corrente && !corrente.partita ? [corrente] : []), ...coda];
 const suFattura = (passo, chiave) => (passo.chiavi || []).includes(chiave);
+// Le scelte mandate si ricordano sul dispositivo finché il server non risponde: il browser a volte perde quelle partite
+// alla chiusura della pagina, e alla riapertura lo si dice (scelte-sospese.js). Un passo le porta in `sospesa(chiave)`.
+function ricorda(passo) {
+  if (!passo.sospesa || passo.segni) return;
+  togliPerse(passo.chiavi, passo.tipo === 'codifica');
+  passo.segni = new Map(passo.chiavi.map(k => [k, ricordaScelta({ chiave: k, ...passo.sospesa(k) }, improntaCodifica)]));
+}
+// Solo i ricordi di questo passo: una scelta data dopo sulla stessa fattura ha il suo.
+// Le riletture e la chiusura del giro non hanno chiavi.
+function dimentica(passo, chiavi = passo.chiavi || []) {
+  for (const k of chiavi) if (passo.segni && passo.segni.has(k)) dimenticaScelta(passo.segni.get(k));
+}
+// L'avviso «non è partita» vale finché la scelta non si ridà.
+function togliPerse(chiavi, codifica) {
+  st.avvisi = st.avvisi.flatMap(a => {
+    if (!a.perse || (a.gruppo === 'codifica') !== codifica) return [a];
+    const perse = a.perse.filter(k => !chiavi.includes(k));
+    return perse.length ? [{ ...a, perse, frase: frasePerse(a.gruppo, perse) }] : [];
+  });
+}
+const PERSE = {
+  codifica: ['La codifica', 'codifiche'],
+  autorizza: ['L\'autorizzazione', 'autorizzazioni'],
+  decisione: ['La decisione', 'decisioni'],
+};
+// Prima che cosa è successo, poi i nomi (Designer, 30/12/2026).
+const frasePerse = (gruppo, chiavi, nome = nomeFattura) => (chiavi.length === 1
+  ? `${PERSE[gruppo][0]} per ${nome(chiavi[0])} non è partita: ridalla.`
+  : `${chiavi.length} ${PERSE[gruppo][1]} non sono partite, ridalle: ${elencoNomi(chiavi, nome)}.`);
+// La stessa frase a video, col nome di ogni fattura che la apre: al posto del nome un segno, poi il pulsante.
+const vistaPerse = a => e(frasePerse(a.gruppo, a.perse, k => `\u0001${a.perse.indexOf(k)}\u0001`)).replace(/\u0001(\d+)\u0001/g, (_, i) => {
+  const k = a.perse[Number(i)];
+  return fattura(k) ? `<button type="button" class="gf-nesso gf-avviso-fattura" data-chiave="${e(k)}">${e(nomeFattura(k))}<span class="gf-nesso-segno" aria-hidden="true"></span></button>` : '';
+});
+// Alla riapertura: le scelte ancora ricordate di cui questa pagina non sa niente. Passati i 15 secondi si rilegge il
+// giro, in coda come ogni rilettura; ciò che non c'è non è partito. Se non si legge non si dice niente, e resta ricordato.
+function dicePerse(ancora) {
+  const libera = f => !inAttesa().some(p => suFattura(p, f.chiave)) && !(st.sospesa && suFattura(st.sospesa.passo, f.chiave));
+  return sceltePerse(st.dati.fatture.filter(libera), improntaCodifica, () => new Promise(ok => {
+    if (!ancora()) { ok(null); return; }
+    accoda({
+      rilettura: true,
+      cosa: 'Rilettura del giro',
+      fai: () => chiama('giro').catch(() => null),
+      dopo: d => {
+        // Letto dopo ogni scelta di questa pagina: quelle con una scelta nuova non si guardano.
+        const fatture = d ? d.fatture.filter(libera) : null;
+        if (d) riletto(d);
+        ok(fatture);
+      },
+    });
+  })).then(perse => {
+    if (!perse || !ancora()) return;
+    for (const gruppo of Object.keys(PERSE)) {
+      const chiavi = perse.filter(x => x.gruppo === gruppo && libera(x)).map(x => x.chiave);
+      st.avvisi = st.avvisi.filter(a => a.gruppo !== gruppo);
+      if (chiavi.length) st.avvisi.push({ id: nuovoId(), err: { caso: 'scelta_persa' }, gruppo, perse: chiavi, frase: frasePerse(gruppo, chiavi) });
+    }
+    disegna();
+  }).catch(err => console.error(err));
+}
 function daFinire(passo) {
   passo.partita = false;
   passo.concluso = false;
+  ricorda(passo);
   passo.finito = new Promise(ok => { passo.finisci = ok; });
   return passo;
 }
@@ -522,6 +586,10 @@ function togliDagliInvii(chiavi, quali) {
     const sue = p.chiavi.filter(k => chiavi.includes(k));
     if (!sue.length) return false;
     tolte.push(...sue);
+    // Non parte, e si dice qui. Ma se la pagina si sta chiudendo (la codifica cade per quello) non lo legge nessuno: si
+    // dimentica fra due secondi, e in una pagina chiusa non succede.
+    const fermati = { segni: p.segni, chiavi: sue };
+    setTimeout(() => dimentica(fermati), 2000);
     p.togli(sue);
     if (p.chiavi.length) return false;
     p.partita = true; // non deve più partire
@@ -632,9 +700,13 @@ function concludi(passo, r, errore) {
   passo.concluso = true;
   try {
     if (errore) throw errore;
+    dimentica(passo);
     if (passo.chiave) arrivate([passo.chiave], passo.tipo !== 'codifica');
     if (passo.dopo) passo.dopo(r);
   } catch (x) {
+    // Senza un no del server non si sa se è arrivata: resta ricordata.
+    if (rifiutato(x)) dimentica(passo);
+    passo.segni = null; // un «Riprova» la ricorda da capo
     const err = passo.traduci ? passo.traduci(x) : x;
     if (passo.annulla) passo.annulla(err);
     // L'errore di una scelta sulla fattura sta sotto la barra della scheda, mai in testa alla pagina
@@ -706,16 +778,17 @@ function rileggi() {
     rilettura: true,
     cosa: 'Rilettura del giro',
     fai: () => chiama('giro'),
-    dopo: d => {
-      metti(d);
-      const aperta = fattura(st.chiave);
-      if (!aperta || !passaIFiltri(aperta)) { const x = elencoVisibile()[0]; apri(x ? x.chiave : '', false); return; }
-      const vista = st.scheda && st.scheda.fattura;
-      if (vista && (!stessaCodifica(vista, aperta) || vista.decisioneEvento !== aperta.decisioneEvento)) {
-        caricaScheda(aperta.chiave, true).then(() => disegna()).catch(() => {});
-      }
-    },
+    dopo: riletto,
   });
+}
+function riletto(d) {
+  metti(d);
+  const aperta = fattura(st.chiave);
+  if (!aperta || !passaIFiltri(aperta)) { const x = elencoVisibile()[0]; apri(x ? x.chiave : '', false); return; }
+  const vista = st.scheda && st.scheda.fattura;
+  if (vista && (!stessaCodifica(vista, aperta) || vista.decisioneEvento !== aperta.decisioneEvento)) {
+    caricaScheda(aperta.chiave, true).then(() => disegna()).catch(() => {});
+  }
 }
 // La codifica in breve come testo solo: due uguali sono la stessa codifica sulle stesse righe. Con il dubbio è tutto
 // ciò che si è visto (la funzione confronta le stesse cose).
@@ -769,6 +842,7 @@ function mandaSospesa() {
 }
 function sospendi(passo, prima, frase) {
   mandaSospesa();
+  ricorda(passo);
   const s = {
     passo, prima, frase, chiave: prima.chiave, bozza: st.bozza, modo: st.modo, pronta: !passo.preparata,
     timer: setTimeout(() => { mandaSospesa(); disegna(); }, ANNULLA_MS),
@@ -814,6 +888,7 @@ function annullaSospesa() {
   if (!s) return;
   clearTimeout(s.timer);
   st.sospesa = null;
+  dimentica(s.passo);
   sostituisci(s.prima);
   st.ripristina = { chiave: s.chiave, bozza: s.bozza, modo: s.modo };
   st.scheda = null;
@@ -1134,16 +1209,17 @@ function vistaRimaste(a) {
   return `<div class="avviso avviso-attenzione gf-avviso gf-rimaste" role="alert" data-caso="blocco" data-avviso="${e(a.id)}">
       <strong>${titolo}</strong>
       <ul>${a.righe.map(riga).join('')}${f ? `<li data-motivo="autorizzazione_ferma"><span>${e(ferme)}</span></li>` : ''}${s ? `<li data-motivo="codifica_salvata"><span>${e(fraseSalvate(s, nomi(salvate)))}</span></li>` : ''}</ul>
-      <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
+      <button type="button" class="btn btn-secondario btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
 }
 function avvisi() {
   return st.avvisi.filter(a => !sottoIComandi(a) && !(a.salvata && decisaInCoda(a.ferma))).map(a => {
     if (a.invio) return vistaRimaste(a);
-    const giallo = a.frase || DA_RIPROVARE.includes(a.err.caso);
+    // Rosso anche per una scelta persa: l'app l'aveva detta mandata (Designer, 30/12/2026).
+    const giallo = !a.perse && (a.frase || DA_RIPROVARE.includes(a.err.caso));
     return `<div class="avviso ${giallo ? 'avviso-attenzione' : 'avviso-errore'} gf-avviso gruppo-pulsanti" role="alert" data-caso="${e(a.err.caso || 'inatteso')}" data-avviso="${e(a.id)}">
-      <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${e(testoAvviso(a))}</span>
+      <span>${a.cosa ? `${e(a.cosa)}: ` : ''}${a.perse ? vistaPerse(a) : e(testoAvviso(a))}</span>
       ${a.riprova ? '<button type="button" class="btn btn-secondario btn-piccolo gf-riprova">Riprova</button>' : ''}
-      <button type="button" class="btn btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
+      <button type="button" class="btn btn-secondario btn-piccolo gf-chiudi-avviso" aria-label="Chiudi l'avviso">×</button></div>`;
   }).join('');
 }
 
@@ -1728,6 +1804,7 @@ function decidi(decisione = null, testoLibero = '') {
     chiavi: [f.chiave],
     tipo: decisione === 'Autorizzata' ? 'autorizza' : codifica ? 'codifica' : '',
     togli: () => { passo.chiavi = []; },
+    sospesa: () => ({ idEvento: parametri.idEvento, decisione, prima, codifica: inBreve }),
     // La scelta non ancora arrivata si rimette sopra i dati nuovi.
     riapplica: () => { const x = fattura(f.chiave); if (!x) return null; prima = { ...x }; segna(); return prima; },
     dopo: r => { sostituisci(r.fattura); if (st.chiave === f.chiave && st.scheda) caricaScheda(f.chiave).then(() => disegna()).catch(() => {}); },
@@ -1777,6 +1854,7 @@ function confermaBlocco() {
       invio,
       nomi,
       togli: via => { passo.chiavi = passo.chiavi.filter(k => !via.includes(k)); passo.rifai(); },
+      sospesa: k => ({ idEvento, decisione: cosa === 'codifica' ? null : 'Autorizzata', prima: prima.get(k), codifica: viste.get(k).codifica }),
       dopo: r => {
         const saltate = r.saltate || [];
         arrivate(r.fatte || [], cosa !== 'codifica');
@@ -2035,7 +2113,7 @@ function legaEventi(el) {
       if (p) { p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'center' }); }
       return;
     }
-    if (t.classList.contains('gf-riga')) { apri(t.dataset.chiave); return; }
+    if (t.classList.contains('gf-riga') || t.classList.contains('gf-avviso-fattura')) { apri(t.dataset.chiave); return; }
     if (t.classList.contains('gf-blocco-gruppo')) {
       st.bloccoGruppo = t.dataset.gruppo;
       // La scelta si azzera qui e solo qui; chi entra nel gruppo a pannello aperto arriva spento.
@@ -2056,7 +2134,7 @@ function legaEventi(el) {
       contaScelte();
       return;
     }
-    if (t.classList.contains('gf-chiudi-avviso')) { const id = t.closest('[data-avviso]').dataset.avviso; st.avvisi = st.avvisi.filter(a => a.id !== id); disegna(); return; }
+    if (t.classList.contains('gf-chiudi-avviso')) { const id = t.closest('[data-avviso]').dataset.avviso; st.avvisi.filter(a => a.id === id && a.perse).forEach(a => dimenticaDi(a.perse, a.gruppo === 'codifica')); st.avvisi = st.avvisi.filter(a => a.id !== id); disegna(); return; }
     if (t.classList.contains('gf-riprova')) {
       const id = t.closest('[data-avviso]').dataset.avviso;
       const a = st.avvisi.find(x => x.id === id);
@@ -2284,6 +2362,7 @@ function vista(el, sotto) {
     disegna();
     // L'elenco parte a striscia anche sulla fattura scelta al caricamento (Designer, 28/12/2026). Coi filtri accesi no: si sta scegliendo.
     if (st.chiave) { const k = st.chiave; st.chiave = ''; apri(k, !filtriAccesi(st.filtri)); }
+    dicePerse(ancora);
   }).catch(err => {
     if (!ancora()) return;
     st.avvisi = [{ id: nuovoId(), err, riprova: null }];
