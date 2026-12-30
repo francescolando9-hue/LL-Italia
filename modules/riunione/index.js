@@ -206,7 +206,7 @@ function riprova(p) {
   for (const [id, m] of miniature) if (m.errore) miniature.delete(id);
   p.errore = null;
   p.disegnato = '';
-  leggi(p);
+  leggi(p).then(() => apriChiesta(p));
 }
 
 // --- «Togli dalla riunione» su una foto mai arrivata ----------------------------------------------
@@ -381,12 +381,15 @@ function apri(p, idFoto) {
 
 // La foto dell'indirizzo. Si toglie il parametro solo adesso: una pagina ridisegnata mentre
 // l'elenco arriva la apre lo stesso.
-function apriChiesta(p, idFoto) {
-  if (!viva(p) || p.errore) return;
+function apriChiesta(p) {
+  const idFoto = p.chiesta;
+  if (!idFoto || !viva(p) || p.errore) return;
+  p.chiesta = '';
   history.replaceState(history.state, '', indirizzo(p.viste, p.commessa));
   const f = tutteLeFoto(p).find(x => x.idFoto === idFoto);
   if (f) {
-    if (siApre(f)) apri(p, idFoto);
+    // Se intanto se ne è aperta una a mano, resta quella.
+    if (siApre(f) && !document.querySelector('.segn-intera')) apri(p, idFoto);
     return;
   }
   // Con l'elenco tagliato non si sa: lo dice già la riga «Ne vedi 120».
@@ -436,8 +439,9 @@ async function vistaPagina(el, sotto, parametri) {
     apri(p, apriQuesta.closest('.riu-foto').dataset.id);
   });
   disegna(p);
+  p.chiesta = parametri.get('foto') || '';
   await leggi(p);
-  if (parametri.get('foto')) apriChiesta(p, parametri.get('foto'));
+  apriChiesta(p);
   // Il numero di «Da vedere» viene dall'elenco intero.
   if (viste || commessa) aggiorna();
 }

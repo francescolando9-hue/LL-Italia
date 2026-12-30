@@ -22,7 +22,7 @@
 //      collegamento; una foto non più da vedere: la frase;
 //   6  Segnalazioni: titolo del cantiere → il cantiere, col filtro dello stato che resta; nella scheda
 //      la commessa; il passo che aspetta → la sua segnalazione;
-//   7  a 390, a tocco, ogni collegamento nuovo è largo almeno 44 e si tocca per 56 px di altezza (si
+//   7  a 390, a tocco, ogni collegamento nuovo è largo almeno 56 e si tocca per 56 px di altezza (si
 //      guarda chi riceve il tocco, non solo la misura), ad almeno 8 px da ciò che altro si tocca, niente scorrimento di lato, 0 errori in console.
 //   1 bis, dalla prima prova: aperta dall'indirizzo, «Bolle inviate» deve avere il suo foglio di stile
 //      (visore a tutto schermo); sul codice di prima il visore stava in fondo alla pagina.
@@ -107,6 +107,8 @@ module.exports = {
     const oggi = new Date().toISOString().slice(0, 10);
     const bolleMagazzino = [[77, 1], [78, 2], [79, 5]].map(([id, n]) => ({ id, idClient: uuid(n), scattata: oggi, da: 'Persona Uno', fase: 'Strutture', righe: 2, stato: '' }));
     let ricevitoreRisponde = true;
+    let lento = 0;
+    let rilette = 0;
     const diPrima = flow.stato.risposte;
     flow.stato.risposte = async (dati, n, url) => {
       if (url.startsWith('/magazzino')) {
@@ -121,6 +123,7 @@ module.exports = {
         if (!ricevitoreRisponde) return { stato: 500, corpo: { esito: 'errore_lettura' } };
         return regole.riceviPasso(dati, banco.raccolta, { token: banco.TOKEN, identita: banco.identita });
       }
+      if (lento && !url.startsWith('/accesso')) { rilette += 1; await new Promise(r => setTimeout(r, lento)); }
       return diPrima(dati, n, url);
     };
 
@@ -140,13 +143,13 @@ module.exports = {
         const suo = y => { const n = document.elementFromPoint(r.x + Math.min(20, r.width / 2), y); return Boolean(n && e.contains(n)); };
         const alto = Math.round(r.height); const largo = Math.round(r.width);
         // Chi altro si tocca non è più vicino di 8 px. Fuori: le righe di un elenco, che si toccano fra
-        // loro, ciò che sta dietro al visore, e «Correggi» (sotto un nome lungo vince lui).
-        const vicini = [...document.querySelectorAll('a, button, select, input, textarea, summary')].filter(n => n !== e && !n.contains(e) && !e.contains(n) && n.checkVisibility() && n.offsetWidth && !n.matches('.bolle-riga, .segn-riga, .foto-rimanda') && !(e.closest('#visore') && !n.closest('#visore'))).filter(n => {
+        // loro, ciò che sta dietro al visore, e «Correggi» e «Riprova» (vincono loro: si guarda sotto).
+        const vicini = [...document.querySelectorAll('a, button, select, input, textarea, summary')].filter(n => n !== e && !n.contains(e) && !e.contains(n) && n.checkVisibility() && n.offsetWidth && !n.matches('.bolle-riga, .segn-riga, .foto-azioni *') && !(e.closest('#visore') && !n.closest('#visore'))).filter(n => {
           const q = n.getBoundingClientRect();
           return q.left < r.right + 7.5 && q.right > r.left - 7.5 && q.top < r.bottom + 7.5 && q.bottom > r.top - 7.5;
         }).map(n => { const q = n.getBoundingClientRect(); return `${n.tagName}.${n.className}#${n.id} sopra ${Math.round(r.top - q.bottom)} sotto ${Math.round(q.top - r.bottom)}`; });
         const tocca = suo(r.top + 1) && suo(r.bottom - 1);
-        return alto >= 56 && largo >= 44 && tocca && vicini.length === 0 ? '' : `${largo}×${alto} ${tocca} ${vicini}`;
+        return alto >= 56 && largo >= 56 && tocca && vicini.length === 0 ? '' : `${largo}×${alto} ${tocca} ${vicini}`;
       }), sel);
       if (esiti.length === 0 || esiti.some(Boolean)) bassi.push(`${nome}: ${esiti.filter(Boolean).join(', ') || 'assente'}`);
     };
@@ -217,6 +220,17 @@ module.exports = {
     const chi = (await banco.identita.elencoPersone()).find(x => x.nome === 'Senza Magazzino');
     await banco.identita.salvaPersona({ ...chi, moduli: chi.moduli.filter(m => m !== 'magazzino') });
     await senza.pagina.evaluate(async () => { await (await import('./core/accesso.js')).aggiornaAccesso(); });
+    // Storico vuoto, si rilegge dal server; intanto si va altrove: la risposta non tocca la pagina nuova.
+    lento = 2500;
+    await senza.pagina.goto(`${app.indirizzo}/index.html#/bolle/storico?bolla=${uuid(1)}`);
+    await senza.pagina.reload();
+    await senza.pagina.waitForSelector('#elenco-storico');
+    await senza.pagina.waitForTimeout(500);
+    await senza.pagina.evaluate(() => { location.hash = '#/bolle?prova=1'; });
+    await senza.pagina.waitForTimeout(3500);
+    registro.controlla('bolla chiesta e intanto cambiata pagina: l’indirizzo nuovo resta, nessuna frase', rilette > 0 && await hash(senza.pagina) === '#/bolle?prova=1'
+      && !/non è nello storico/.test(await senza.pagina.evaluate(() => document.body.innerText)), `${rilette} riletture, ${await hash(senza.pagina)}`);
+    lento = 0;
     await seminaBolle(senza.pagina, b64);
     const lettePrima = letture.length;
     await banco.vai(senza, `#/bolle/storico?bolla=${uuid(1)}`, '#visore:not(.nascosto) img').catch(() => {});
@@ -247,6 +261,12 @@ module.exports = {
     registro.controlla('«Per la riunione» resta testo: al massimo due collegamenti per riga', voce(F.a).segno && voci.every(v => v.collegamenti <= 2), JSON.stringify(voci.map(v => v.collegamenti)));
     await misura('cantiere in Oggi', '#lista-coda a.coda-cantiere');
     await misura('foto in Oggi', '#lista-coda a.foto-apri');
+    const coperti = await p.evaluate(() => [...document.querySelectorAll('#lista-coda .foto-azioni .btn')].map(b => {
+      b.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const q = b.getBoundingClientRect();
+      return [q.top + 3, q.top + q.height / 2, q.bottom - 3].every(y => b.contains(document.elementFromPoint(q.left + q.width / 2, y)));
+    }));
+    registro.controlla('«Correggi» e «Riprova» prendono il tocco su tutta l’altezza', coperti.length > 0 && coperti.every(Boolean), JSON.stringify(coperti));
     await diLato('Foto');
     await tocca(`#lista-coda a.foto-apri[href$="${F.a}"]`);
     registro.controlla('la foto si apre intera, «1 di 2» con le ultime del cantiere', await attendi(() => document.querySelector('.segn-intera-foto') && document.querySelector('#intera-posizione').textContent === '1 di 2', 'foto intera'), await p.$eval('#intera-posizione', e => e.textContent).catch(() => 'nessun visore'));

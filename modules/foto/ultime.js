@@ -164,7 +164,7 @@ export async function vistaUltime(el, _sotto, parametri) {
       .map(r => perId.get(r.dataset.id))
       .filter(r => r && r.genere !== 'video');
     const posizione = fotoDellElenco.findIndex(r => r.idClient === idClient);
-    // Una foto chiesta dall'indirizzo e fuori dall'elenco (più vecchia di 7 giorni) si apre da sola.
+    // Una foto chiesta dall'indirizzo e fuori da quelle lette (più vecchia, o oltre la prima pagina) si apre da sola.
     const foto = posizione < 0 ? [{ dove, nome: idClient }]
       : fotoDellElenco.map(r => ({ dove, nome: r.idClient, didascalia: didascaliaFoto(r, commessa) }));
     // A servizio spento il visore è quello di sempre.

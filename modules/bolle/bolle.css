@@ -508,6 +508,6 @@ a.bolle-riga { box-sizing: border-box; text-decoration: none; }
 /* Sul nero del visore il blu non si legge: resta il bianco del testo. */
 .bolle-visore-messaggio .bolle-legame { color: inherit; }
 @media (any-pointer: coarse) {
-  .bolle-legame { padding: 18px 0; margin: -18px 0; }
+  .bolle-legame { min-width: 56px; padding: 18px 0; margin: -18px 0; }
   .bolle-visore-testa a.bolle-riga { min-height: 56px; }
 }

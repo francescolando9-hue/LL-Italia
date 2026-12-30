@@ -275,7 +275,7 @@
 .scheda-oggi a.coda-cantiere::after { content: '\a0›'; }
 .scheda-oggi a.coda-cantiere:hover, .scheda-oggi a.coda-cantiere:focus-visible { text-decoration: underline; }
 @media (any-pointer: coarse) {
-  .scheda-oggi a.coda-cantiere { padding: 12px 0 23px; margin: -12px 0 -23px; }
-  /* Con un nome lungo la zona arriva sotto «Correggi»: lì vince il pulsante. */
-  .scheda-oggi .foto-azioni { position: relative; }
+  .scheda-oggi a.coda-cantiere { min-width: 56px; padding: 12px 0 23px; margin: -12px 0 -23px; }
+  /* Dove la zona arriva sotto un pulsante della riga («Correggi»), vince il pulsante. */
+  .scheda-oggi .foto-azioni, .scheda-oggi .riu-oggi { position: relative; }
 }

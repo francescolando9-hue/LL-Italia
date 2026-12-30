@@ -15,7 +15,7 @@
 @media (any-pointer: coarse) {
   .riu-gruppo:has(> h2 a) { padding-top: 8px; }
   .riu-gruppo > h2:has(a) { margin-bottom: 20px; }
-  .riu-gruppo > h2 a { padding: 16px 0 12px; margin: -16px 0 -12px; }
+  .riu-gruppo > h2 a { min-width: 56px; padding: 16px 0 12px; margin: -16px 0 -12px; }
 }
 .riu-gruppo > h2 a:hover, .riu-gruppo > h2 a:focus-visible { text-decoration: underline; }
 .riu-gruppo > h2 span { font-size: 15px; font-weight: 400; color: var(--app-testo-2); }

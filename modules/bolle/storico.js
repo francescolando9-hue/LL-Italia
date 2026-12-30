@@ -155,6 +155,7 @@ export async function vistaStorico(el, _sotto, parametri) {
     </div>
   `;
 
+  const visore = el.querySelector('#visore');
   el.querySelector('#mese-prec').addEventListener('click', () => cambiaMese(-1));
   el.querySelector('#mese-succ').addEventListener('click', () => cambiaMese(1));
   el.querySelector('#commessa').addEventListener('change', evento => {
@@ -187,7 +188,8 @@ export async function vistaStorico(el, _sotto, parametri) {
     await ricaricaDalServer(el);
   }
   const chiesta = parametri ? parametri.get('bolla') : '';
-  if (chiesta && el.isConnected) apriChiesta(el, chiesta);
+  // Dopo la rilettura dal server la pagina può essere un'altra: `el` è sempre quello.
+  if (chiesta && visore.isConnected) apriChiesta(el, chiesta);
 }
 
 // La bolla dell'indirizzo (`?bolla=<IdClient>`), nel suo mese. Aperta, il parametro si
