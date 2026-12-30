@@ -10,7 +10,8 @@
 //   5. Fatture: il fornitore nel titolo, prima le scadute, la stessa fattura una volta sola.
 //   6. Fatture, arrivi e SAL non dicono mai quante altre: «e altre», «e altri».
 //   7. SAL: solo del cantiere e solo partiti; con l'elenco tagliato non si dice «nessuno».
-//   8. Foto: le ultime quattro, senza video, dalla più recente.
+//      Chi non supervisiona legge che non ce n'è di girati a lui.
+//   8. Foto: le ultime quattro, senza video, dalla più recente; se la prima parte dell'elenco è di video si legge oltre.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -21,7 +22,7 @@ const memoria = new Map();
 globalThis.localStorage = { getItem: k => memoria.get(k) ?? null, setItem: (k, v) => memoria.set(k, String(v)), removeItem: k => memoria.delete(k) };
 
 const {
-  righeSegnalazioni, righeOrdini, righeBolle, righeFatture, righeArrivi, righeSalDi, ultimeFoto, unisciFatture,
+  righeSegnalazioni, righeOrdini, righeBolle, righeFatture, righeArrivi, righeSalDi, ultimeFoto, leggiUltimeFoto, unisciFatture,
 } = await import('../../modules/pagine/dati-commessa.js');
 const { righeHtml } = await import('../../modules/pagine/riquadri.js');
 const { paginaCommessa, moduliCommessa, moduloDelCantiere } = await import('../../core/pagina-commessa.js');
@@ -132,6 +133,8 @@ test('4: le bolle da registrare', () => {
   assert.match(righeHtml(r), /<svg/, 'il segno dello stato');
   assert.equal(righeBolle({ bolle: [b(3, 'Lavorata', '2026-12-01T08:00:00Z')] }, 'SNZ2.2', OGGI).vuoto, 'Nessuna bolla da registrare.');
   assert.equal(righeBolle({ bolle: [b(1, 'Nuova', '2026-12-29T08:14:00Z')], troncato: true }, 'SNZ2.2', OGGI).quanti, null);
+  // Elenco tagliato: delle più vecchie non si sa, e non si dice che non ce n'è nessuna.
+  assert.equal(righeBolle({ bolle: [b(3, 'Lavorata', '2026-12-01T08:00:00Z')], troncato: true }, 'SNZ2.2', OGGI).vuoto, 'Nessuna bolla da registrare fra le più recenti.');
 });
 
 const fattura = (id, stato, data, x = {}) => ({ id, numero: `F${id}`, stato, data, fornitore: 'Fornitore Beta', commessa: 'MAR', commesse: 'MAR, SNZ2.2', scadenza: '2026-11-30', fattura: '', ...x });
@@ -180,6 +183,8 @@ test('7: i SAL emessi del cantiere', () => {
   assert.match(testoDi(righeHtml(r)), /e altri$/);
   assert.equal(righeSalDi({ sal: [s('m', { commessa: 'MAR' })] }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.');
   assert.equal(righeSalDi({ sal: [s('m', { commessa: 'MAR' })], troncato: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere fra i più recenti.');
+  for (const troncato of [false, true]) assert.equal(righeSalDi({ sal: [], supervisiona: false, troncato }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL di questo cantiere girato a te.');
+  assert.equal(righeSalDi({ sal: [], supervisiona: true }, 'SNZ2.2', OGGI).vuoto, 'Nessun SAL emesso.');
 });
 
 test('8: le ultime foto', () => {
@@ -190,4 +195,23 @@ test('8: le ultime foto', () => {
     ['f3', 'non-in-elenco', '23/12 alle 15:20'], ['f2', 'non-in-elenco', '22/12 alle 15:20'],
   ]);
   assert.deepEqual(ultimeFoto({ righe: [f(4, { fase: '', dataScatto: '20251231080000' })] }, OGGI).map(x => [x.titolo, x.quando]), [['Fase non indicata', '31/12/2025 alle 08:00']]);
+});
+
+test('8: le foto oltre la prima parte dell\'elenco', async () => {
+  const video = n => ({ idClient: `v${n}`, genere: 'video', dataScatto: '20261229120000' });
+  const foto = n => ({ idClient: `f${n}`, genere: 'foto', dataScatto: '20261226120000' });
+  const finta = tutte => { const chiesti = []; return { chiesti, chiedi: async da => { chiesti.push(da); return { totale: tutte.length, righe: tutte.slice(da, da + 30), giorni: 7 }; } }; };
+  const nove = n => Array.from({ length: n }, (_, i) => i);
+  const a = finta([...nove(29).map(video), ...nove(6).map(foto)]);
+  assert.equal(ultimeFoto(await leggiUltimeFoto(a.chiedi), OGGI).length, 4);
+  assert.deepEqual(a.chiesti, [0, 30]);
+  const b = finta(nove(40).map(foto));
+  await leggiUltimeFoto(b.chiedi);
+  assert.deepEqual(b.chiesti, [0], 'ne bastano quattro');
+  const c = finta(nove(31).map(video));
+  assert.equal(ultimeFoto(await leggiUltimeFoto(c.chiedi), OGGI).length, 0);
+  assert.deepEqual(c.chiesti, [0, 30], 'fino in fondo, e basta');
+  const d = { chiesti: 0, chiedi: async () => { d.chiesti += 1; return { totale: 90, righe: [] }; } };
+  await leggiUltimeFoto(d.chiedi);
+  assert.equal(d.chiesti, 1, 'una parte vuota ferma la lettura');
 });

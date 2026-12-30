@@ -14,7 +14,8 @@
 //   5  numero fuori anagrafica o scritto male: «Questo fornitore non è nell'anagrafica.»; fornitore vuoto: le quattro
 //      frasi; solo noleggi: la sua frase; anagrafica giù: ordini e arrivi ci sono, le fatture dicono che non si leggono;
 //   6  funzioni di prima: nessun riquadro mostra righe di altri, ognuno dice che non si legge;
-//   7  SAL collegati: due SAL, il titolo porta agli emessi filtrati (due righe);
+//   7  SAL collegati: due SAL, il titolo porta agli emessi filtrati (due righe); chi non supervisiona, e non ha niente
+//      di girato, legge «Nessun SAL emesso girato a te.» e mai «Nessun SAL emesso.»;
 //   8  dal nome: con due moduli porta alla pagina da Magazzino e Stato fatture, con uno solo resta com'era; «Indietro»
 //      c'è e porta alla Home;
 //   9  a 360, 390, 1024, 1536 e 1920, chiaro e scuro: niente di lato, contrasti ≥ 4,5, testi ≥ 14 px, comandi alti
@@ -65,7 +66,7 @@ module.exports = {
     registro.controlla('SAL non collegati: il titolo è testo, «apri tutti i SAL ›» porta agli emessi senza filtro', uno[3].href === '' && await p.$$eval('[data-riquadro="sal"] a', x => x.map(a => `${a.innerText.replace(/\s+/g, ' ')} ${a.getAttribute('href')}`).join()) === 'apri tutti i SAL › #/sal/emessi');
     const [ordini, arrivi, fatture] = uno;
     registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine del 02\/12 · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 articoli SNZ2\.2 · consegna prevista 18\/12/.test(ordini.righe[0].testo), ordini.righe[0].testo);
-    registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo', arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata il 15\/12/.test(arrivi.righe[1].testo), JSON.stringify(arrivi.righe));
+    registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo; il trasporto non si conta', /60 sacchi, e un altro materiale/.test(arrivi.righe[0].testo) && arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata il 15\/12/.test(arrivi.righe[1].testo), JSON.stringify(arrivi.righe));
     registro.controlla('fatture: le scadute per prime, la copia in un\'altra scheda, senza copia testo', /^Fattura n\. 7001 Scaduta, autorizzata/.test(fatture.righe[0].testo) && fatture.righe[0].href === ''
       && /^Fattura n\. 7003 Scaduta .*scaduta il 30\/11/.test(fatture.righe[1].testo) && /7003\.pdf$/.test(fatture.righe[1].href) && fatture.righe[1].scheda === '_blank' && !/scaduta/.test(fatture.righe[2].testo), JSON.stringify(fatture.righe));
     const testa = piano(await p.$eval('#pu-testa', x => x.innerText));
@@ -143,7 +144,7 @@ module.exports = {
     const vuoto = (await leggi(p)).map(b => b.coda);
     registro.controlla('niente di aperto: una frase per riquadro', JSON.stringify(vuoto) === JSON.stringify(['Nessun ordine aperto con questo fornitore.', 'Non risulta arrivato niente da questo fornitore.', 'Nessuna fattura da pagare.', 'I SAL non si leggono ancora per fornitore: apri tutti i SAL ›']), JSON.stringify(vuoto));
     await vai(P, '#/fornitore/43', PRONTA);
-    registro.controlla('solo noleggi: si dice', (await leggi(p))[1].coda === 'Nessun materiale: solo trasporti, lavorazioni o noleggi.');
+    registro.controlla('solo noleggi: si dice', (await leggi(p))[1].coda === 'Nessun materiale: solo trasporti, lavorazioni o noleggi.', JSON.stringify((await leggi(p))[1]));
     stato.senzaAnagrafica = true;
     await vai(P, PAGINA, '.pu-errore');
     const giu = await leggi(p);
@@ -168,6 +169,10 @@ module.exports = {
     await p.waitForSelector('#sal-filtro-fornitore');
     const emessi = await p.evaluate(() => ({ vie: [...new Set([...document.querySelectorAll('#vista a[href*="emesso?id="]')].map(a => a.getAttribute('href')))].length, scelto: document.querySelector('#sal-filtro-fornitore').value }));
     registro.controlla('gli emessi sono i suoi due', emessi.vie === 2 && emessi.scelto === '#41', JSON.stringify(emessi));
+    const L = await dispositivo('sal', pc(1536));
+    await vai(L, PAGINA, PRONTA);
+    const suoiSal = (await leggi(L.pagina)).find(b => b.quale === 'sal');
+    registro.controlla('chi non supervisiona: si dice che non è girato a lui', suoiSal.righe.length === 0 && suoiSal.coda === 'Nessun SAL emesso girato a te.', JSON.stringify(suoiSal));
     stato.salCollegati = false;
 
     registro.titolo('8 Dal nome alla pagina');

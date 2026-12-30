@@ -19,7 +19,7 @@ import { chiama as chiamaSal } from '../sal/servizio.js';
 import { segnalazioniRilette } from '../segnalazioni/index.js';
 import { ANCORA_DA_PAGARE } from './dati.js';
 import {
-  FRASI, righeSegnalazioni, righeOrdini, righeBolle, righeFatture, unisciFatture, righeArrivi, righeSalDi, ultimeFoto,
+  FRASI, righeSegnalazioni, righeOrdini, righeBolle, righeFatture, unisciFatture, righeArrivi, righeSalDi, ultimeFoto, leggiUltimeFoto,
 } from './dati-commessa.js';
 import { assicuraStilePagine, titoloHtml, righeHtml, erroreHtml, ATTESA } from './riquadri.js';
 
@@ -93,7 +93,7 @@ const DI_RECENTE = [
   },
   {
     chiave: 'foto', modulo: 'foto', titolo: 'Ultime foto', larga: true, errore: 'Le foto non si leggono adesso.',
-    href: c => moduloDelCantiere('foto', c), leggi: c => ultimeFotoCantiere(c), dentro: r => ({ html: fotoHtml(ultimeFoto(r)) }), monta: montaFoto,
+    href: c => moduloDelCantiere('foto', c), leggi: c => leggiUltimeFoto(da => ultimeFotoCantiere(c, da)), dentro: r => ({ html: fotoHtml(ultimeFoto(r)) }), monta: montaFoto,
   },
 ];
 const PARTI = [{ titolo: 'Aperto', riquadri: APERTO }, { titolo: 'Di recente', riquadri: DI_RECENTE }];

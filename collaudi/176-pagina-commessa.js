@@ -9,7 +9,7 @@
 //      la fattura divisa si vede; la foto si apre intera;
 //   3  un modulo che non risponde: solo il suo riquadro lo dice, «Riprova» rilegge solo quello;
 //   4  chi ha due moduli: solo i suoi riquadri e nessuna richiesta agli altri; chi ne ha uno va al modulo filtrato; chi
-//      non ne ha trova «modulo non attivo»; un modulo che il server dice spento toglie il riquadro;
+//      non ne ha trova «modulo non attivo»; chi non supervisiona i SAL legge «Nessun SAL di questo cantiere girato a te.»; un modulo che il server dice spento toglie il riquadro;
 //   5  cantiere sconosciuto o scritto male: la frase; cantiere vuoto: una frase per riquadro; solo noleggi: la sua;
 //   6  il codice nello Stato fatture porta alla pagina con due moduli, al filtro con uno; «Indietro» porta alla Home;
 //   7  una risposta in ritardo non disegna sulla pagina dopo;
@@ -126,6 +126,10 @@ module.exports = {
         registro.controlla('6 con un modulo solo il codice porta dove portava', h.startsWith('#/stato-fatture?cantiere='), h);
       }
     }
+    const G = await dispositivo('girati', pc(1536));
+    await vai(G, PAGINA, PRONTA);
+    const girati = (await leggi(G.pagina)).find(b => b.quale === 'sal') || { righe: [] };
+    registro.controlla('chi non supervisiona: si dice che non è girato a lui', girati.righe.length === 0 && girati.coda === 'Nessun SAL di questo cantiere girato a te.', JSON.stringify(girati));
     const N = await dispositivo('niente', pc(1536));
     await N.pagina.goto(`${app.indirizzo}/index.html${PAGINA}`);
     await N.pagina.waitForTimeout(600);

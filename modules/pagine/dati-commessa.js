@@ -19,6 +19,9 @@ export const FRASI = {
   nessunaSegnalazione: 'Nessuna segnalazione aperta.',
   nessunOrdine: 'Nessun ordine aperto per questo cantiere.',
   nessunaBolla: 'Nessuna bolla da registrare.',
+  // Il server legge le ultime 500 bolle del cantiere: oltre, delle più vecchie non si sa.
+  nessunaBollaRecente: 'Nessuna bolla da registrare fra le più recenti.',
+  nessunSalGirato: 'Nessun SAL di questo cantiere girato a te.',
   nessunSalRecente: 'Nessun SAL di questo cantiere fra i più recenti.',
   nessunaFoto: 'Nessuna foto arrivata negli ultimi 7 giorni per questo cantiere.',
 };
@@ -63,7 +66,7 @@ export function righeBolle({ bolle = [], troncato = false }, cantiere, oggi = og
       meta: b.da ? [`mandata da ${b.da}`] : [],
       href: bollaHref(cantiere, b),
     };
-  }), 'f', FRASI.nessunaBolla, troncato);
+  }), 'f', troncato ? FRASI.nessunaBollaRecente : FRASI.nessunaBolla, troncato);
 }
 
 // Le scadute si leggono a parte: sono le prime a vedersi, e in un cantiere con molte fatture le più vecchie
@@ -90,17 +93,29 @@ export function righeSalDi(dati, cantiere, oggi = oggiRoma()) {
       cosa: '',
       meta: [base.nomeSal(x), quando('emesso il', x.data, oggi)].filter(Boolean),
       href: base.emessoHref(x),
-    })), 'm', dati.troncato ? FRASI.nessunSalRecente : base.FRASI.nessunSal, Boolean(dati.troncato)),
+    })), 'm', dati.supervisiona === false ? FRASI.nessunSalGirato : dati.troncato ? FRASI.nessunSalRecente : base.FRASI.nessunSal, Boolean(dati.troncato)),
     senzaQuanti: true,
   };
 }
 
 export const FOTO_IN_VISTA = 4;
 // I video non hanno un'anteprima: restano nelle «Ultime foto» del modulo.
+const fotoVere = righe => righe.filter(r => r.genere !== 'video');
+// Il server dà l'elenco a parti: se la prima è quasi tutta di video si legge la successiva, finché le foto bastano.
+export async function leggiUltimeFoto(chiedi) {
+  let tutte = await chiedi(0);
+  let righe = tutte.righe;
+  // Una parte vuota ferma la lettura, qualunque sia il totale.
+  while (tutte.righe.length > 0 && fotoVere(righe).length < FOTO_IN_VISTA && righe.length < tutte.totale) {
+    tutte = await chiedi(righe.length);
+    righe = [...righe, ...tutte.righe];
+  }
+  return { ...tutte, righe };
+}
 export function ultimeFoto({ righe = [] }, oggi = oggiRoma()) {
   // «26/12/2026 alle 15:20» → l'ordine è per anno, mese, giorno e ora.
   const ordine = r => quandoFoto(r).replace(/^(\d{2})\/(\d{2})\/(\d{4})/, '$3$2$1');
-  return righe.filter(r => r.genere !== 'video').sort((a, b) => ordine(b).localeCompare(ordine(a))).slice(0, FOTO_IN_VISTA).map(r => ({
+  return fotoVere(righe).sort((a, b) => ordine(b).localeCompare(ordine(a))).slice(0, FOTO_IN_VISTA).map(r => ({
     nome: r.idClient,
     titolo: etichettaFaseOLotto(r.fase) || r.fase || 'Fase non indicata',
     quando: quandoFoto(r).replace(`/${oggi.slice(0, 4)} `, ' '),

@@ -15,12 +15,18 @@ const { pathToFileURL } = require('url');
 
 const TOKEN = 'LLI-SEGN-collaudo-0840';
 const PIENO = 'SNZ2.2';
+// `tutto` e `fatture` amministrano: solo a loro lo Stato fatture disegna «Apri la scheda». Il SAL è a livello Supervisiona,
+// tranne per `girati` e `sal`, che vedono solo ciò che è girato a loro. Il Magazzino, che per le persone nasce acceso,
+// è spento a chi qui non ce l'ha.
+const AMMINISTRANO = ['tutto', 'fatture'];
+const SOLO_GIRATI = ['girati', 'sal'];
 const PERSONE = {
   tutto: ['segnalazioni', 'magazzino', 'stato-fatture', 'sal', 'foto'],
   due: ['segnalazioni', 'foto'],
   cantiere: ['segnalazioni', 'magazzino', 'foto'],
   fatture: ['stato-fatture'],
   sal: ['sal'],
+  girati: ['segnalazioni', 'sal'],
   niente: ['bolle'],
 };
 
@@ -80,8 +86,12 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
   const { creaAnagraficaFornitori } = await imp('src/anagrafica-fornitori.js');
   const { creaListeMagazzino } = await imp('src/liste-magazzino.js');
   const { creaMagazzino } = await imp('src/magazzino.js');
+  const { conArchivioCarichi, creaDatabaseCarichi } = await imp('src/carichi-database.js');
+  const { creaDatabaseCarichiFinto, daListaADatabase } = await imp('collaudi/database-carichi-finto.js');
   const { creaListaStatoFatture } = await imp('src/lista-stato-fatture.js');
   const { creaStatoFatture } = await imp('src/stato-fatture.js');
+  const { creaListaValidazioni } = await imp('src/lista-validazioni.js');
+  const { creaListaValidazioniFinta } = await imp('collaudi/lista-validazioni-finta.js');
   const { creaListeSal } = await imp('src/liste-sal.js');
   const { creaSal } = await imp('src/sal.js');
   const { creaListeMagazzinoFinte } = await imp('collaudi/liste-magazzino-finte.js');
@@ -110,11 +120,21 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
     ...modello, ID: 9000 + n, Title: `SalProva${n}`, Fornitore: 'Alfa Laterizi srl', Commessa, SerieSal: '', NumeroSal: n, DataSal: `${giorno(fa)}T12:00:00Z`, ChiaveConteggio: '',
   }));
   const sal = creaSal({ identita, anagrafica, token: TOKEN, liste: creaListeSal({ sito, chiama: creaListeSalFinte({ dati: datiSal, colonne: COLONNE }).chiama }) });
+  // I carichi dal database, come in esercizio: la lista non dice la natura (materiale, prestazione, noleggio).
+  const perMagazzino = datiMagazzino();
+  const carichi = creaDatabaseCarichiFinto(daListaADatabase(perMagazzino.Carichi));
   const magazzino = creaMagazzino({
     identita, anagrafica, token: TOKEN,
-    liste: creaListeMagazzino({ sito, chiama: creaListeMagazzinoFinte({ dati: datiMagazzino() }).chiama, attendi: async () => {}, scarica: async () => Buffer.alloc(0) }),
+    liste: conArchivioCarichi({
+      archivio: 'database', database: () => creaDatabaseCarichi({ interroga: carichi.interroga }),
+      liste: creaListeMagazzino({ sito, chiama: creaListeMagazzinoFinte({ dati: perMagazzino }).chiama, attendi: async () => {}, scarica: async () => Buffer.alloc(0) }),
+    }),
   });
-  const fatture = creaStatoFatture({ identita, anagrafica, token: TOKEN, lista: creaListaStatoFatture({ sito, chiama: creaListaFinta({ righe: righeFatture() }).chiama }) });
+  // Le validazioni servono alla scheda della fattura: senza, il server risponde che non è configurata.
+  const fatture = creaStatoFatture({
+    identita, anagrafica, token: TOKEN, lista: creaListaStatoFatture({ sito, chiama: creaListaFinta({ righe: righeFatture() }).chiama }),
+    validazioni: creaListaValidazioni({ sito, chiama: creaListaValidazioniFinta().chiama }),
+  });
   const accesso = creaAccesso({ identita, token: TOKEN });
 
   const archivio = creaMemoria();
@@ -164,6 +184,13 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
   };
 
   const persone = await identita.elencoPersone();
+  for (const p of persone) {
+    const nome = p.nome.replace('Persona ', '');
+    const livelli = Object.fromEntries(Object.entries(p.livelli).filter(([m]) => PERSONE[nome].includes(m)));
+    if (livelli.sal && !SOLO_GIRATI.includes(nome)) livelli.sal = 'supervisiona';
+    // Coi livelli scritti, «Amministra l'app» non accende altri moduli: `fatture` resta con uno solo.
+    await identita.salvaPersona({ ...p, scriviLivelli: true, livelli, caselle: AMMINISTRANO.includes(nome) ? ['amministra'] : [] });
+  }
   const segnalazioni = { endpoint: flow.endpoint('segnalazioni-ricevitore'), endpointElenco: flow.endpoint('segnalazioni-elenco'), token: TOKEN };
   async function dispositivo(persona, opzioni, tema = '') {
     const t = await aiuto.nuovoTelefono(browser, opzioni);
