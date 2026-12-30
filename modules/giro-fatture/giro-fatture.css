@@ -165,6 +165,7 @@ summary.gf-gruppo-testa::-webkit-details-marker { display: none; }
 @media (any-pointer: coarse) {
   .gf-nesso { --gf-zona: 28px; }
   .gf-nesso + .gf-nesso { margin-left: 18px; }
+  .gf-codifiche-date li:has(.gf-nesso) ~ li:has(.gf-nesso) { margin-top: 42px; }
 }
 .gf-riga-dati { margin: 0; font-size: 15px; color: var(--app-testo-2); }
 .gf-parte { white-space: nowrap; }

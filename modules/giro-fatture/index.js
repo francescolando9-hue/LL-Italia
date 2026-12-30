@@ -1115,7 +1115,9 @@ function vistaCodificaData(c) {
 // autorizza senza scorrere (Designer, 22/12/2026); riga per riga stanno nella tabella.
 function vistaCodificheDate(f) {
   if (!f.codifica.length) return '';
-  return `<ul class="gf-codifiche-date">${f.codifica.map(v => `<li><strong>${commesseDi(v.commessa || '')}${e(parteCodifica(v).slice((v.commessa || '').length))}</strong> <span class="gf-righe-codifica">· ${v.righe} ${v.righe === 1 ? 'riga' : 'righe'}</span></li>`).join('')}</ul>`;
+  // Un collegamento per commessa, non per riga: sulla prima codifica che la porta.
+  const prima = v => f.codifica.find(x => x.commessa === v.commessa) === v;
+  return `<ul class="gf-codifiche-date">${f.codifica.map(v => `<li><strong>${prima(v) ? commesseDi(v.commessa || '') : e(v.commessa || '')}${e(parteCodifica(v).slice((v.commessa || '').length))}</strong> <span class="gf-righe-codifica">· ${v.righe} ${v.righe === 1 ? 'riga' : 'righe'}</span></li>`).join('')}</ul>`;
 }
 // Si autorizza solo una codifica che c'è, che si vede e senza correzioni a video non ancora confermate. Se è data
 // nell'app non si aspetta che il giro la registri.

@@ -73,10 +73,10 @@ function vista(el, sotto, parametri) {
             <td>${e(giornoIt(r.scadenza)) || '—'}</td><td class="gf-num">${e(euro(r.totale))}</td><td>${commesseDi(r.commesse, r.idStatoFatture ? 1 : 2) || '—'}</td>
             <td>${matrix(r)}</td>
             <td>${r.copia ? '<button type="button" class="btn btn-secondario btn-piccolo dp-copia">PDF</button>' : '<span class="tenue" title="Copia leggibile non ancora pronta">—</span>'}</td></tr>`).join('')}</tbody></table>`;
-      // Sotto il numero la commessa è a una riga di testo: due zone da 56 si coprirebbero. Resta collegata nella scheda.
+      // Qui la commessa resta testo: la sua zona da 56 coprirebbe quella del numero e il pulsante PDF. È collegata nella scheda.
       const schede = () => `<ul class="dp-schede">${righe.map(r => `<li class="dp-scheda" data-chiave="${e(r.chiave)}">
             <span class="dp-scheda-testa"><span>${e(r.fornitore)}</span><span>${e(euro(r.totale))}</span></span>
-            <p class="dp-scheda-dati">${e(r.societa)} · ${numeroCollegato(r.numero, r.idStatoFatture)} del ${e(giornoIt(r.data))} · scadenza ${e(giornoIt(r.scadenza)) || '—'}<br>Commesse ${commesseDi(r.commesse, r.idStatoFatture ? 0 : 2) || '—'} · ${r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata in contabilità</span>` : '<span class="tenue">non ancora in contabilità</span>'}</p>
+            <p class="dp-scheda-dati">${e(r.societa)} · ${numeroCollegato(r.numero, r.idStatoFatture)} del ${e(giornoIt(r.data))} · scadenza ${e(giornoIt(r.scadenza)) || '—'}<br>Commesse ${e(r.commesse) || '—'} · ${r.registrataMatrix ? `<span title="Protocollo ${e(r.protocollo)}">registrata in contabilità</span>` : '<span class="tenue">non ancora in contabilità</span>'}</p>
             ${r.copia ? '<button type="button" class="btn btn-secondario dp-copia">PDF</button>' : '<p class="tenue dp-scheda-dati">Copia leggibile non ancora pronta.</p>'}</li>`).join('')}</ul>`;
       el.innerHTML = `<div class="dp-pagina${pc ? ' dp-pc' : ''}">
         <header class="gf-testa"><div class="gf-testa-riga">
