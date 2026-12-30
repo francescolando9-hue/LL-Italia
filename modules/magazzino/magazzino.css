@@ -362,8 +362,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-bol-vie .mg-pf-bolla { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .mg-pf-materiali { table-layout: fixed; }
 .mg-pf-materiali .mg-arr-cosa .mg-da-confermare { margin: 0; }
-.mg-pf-c-q { width: 112px; }
-.mg-pf-c-u { width: 88px; }
+.mg-pf-c-q { width: 200px; }
 .mg-pf-c-d { width: 136px; }
 .mg-ord-altre, .mg-ord-sciolta { align-self: center; }
 .mg-bol-dentro .mg-ord-vie { column-gap: 16px; }
@@ -400,6 +399,10 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-q, .mg-mat-data { white-space: nowrap; }
 .mg-mat-forte { font-weight: 600; }
 .mg-mat-senza-q { font-weight: 400; color: var(--app-testo-2); }
+/* Al telefono la scritta resta intera: se non sta accanto al nome va su una riga sua. */
+.mg-riga:has(> .mg-mat-senza-q), .mg-sottoriga:has(> .mg-mat-senza-q), .mg-mat-riga:has(> .mg-mat-senza-q) { flex-wrap: wrap; row-gap: 2px; }
+.mg-riga:has(> .mg-mat-senza-q) > .mg-corpo-riga { flex-basis: auto; }
+.mg-riga > .mg-mat-senza-q, .mg-sottoriga > .mg-mat-senza-q, .mg-mat-riga > .mg-mat-senza-q { margin-left: auto; }
 .mg-mat-avviso { display: block; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--app-testo-2); }
 .mg-mat-incompleto { font-weight: 600; color: var(--app-attesa-testo, var(--app-testo)); }
 /* Telefono: la descrizione sempre intera (due lastre possono differire solo in fondo), un avviso; la riga si apre sulle consegne. */

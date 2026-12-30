@@ -20,7 +20,7 @@
 // nella vista). Le bolle non hanno il fornitore: si legano ai carichi con la
 // chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
 import { scappaHtml } from '../../core/impostazioni.js';
-import { conUnita, soloNumero } from '../../core/unita.js';
+import { conUnita, soloNumero, nomeUnita } from '../../core/unita.js';
 import { pillolaStato } from './stati.js';
 
 const e = scappaHtml;
@@ -36,6 +36,11 @@ export const SENZA_FORNITORE = 'Fornitore non indicato';
 export const SENZA_SETTIMANA = 'senza';
 // «140 sacchi» in riga; una quantità che manca si dice, in grigio e senza grassetto.
 export const quantoHtml = (n, unita, classe = 'mg-arr-quanto') => `<span class="${classe}${typeof n === 'number' ? '' : ' mg-mat-senza-q'}">${e(conUnita(n, unita))}</span>`;
+// Telefono, una riga d'ordine: «4 di 10 sacchi», con l'unità del numero ordinato. Se l'ordinato manca si
+// va a capo solo dopo il «·» (Designer, 30/12/2026).
+export const diQuanti = r => (typeof r.ordinata === 'number' ? `${soloNumero(r.arrivata)} di ${conUnita(r.ordinata, r.unita)}` : `${conUnita(r.arrivata, r.unita)}\u00a0· ordinato\u00a0non\u00a0indicato`);
+// Da PC tre numeri da confrontare e l'unità una volta sola, sempre al plurale.
+export const celleOrdine = r => ({ ordinato: typeof r.ordinata === 'number' ? soloNumero(r.ordinata) : 'non indicato', arrivato: soloNumero(r.arrivata), residuo: soloNumero(r.manca), unita: nomeUnita(r.unita || '') });
 const dataIt = g => (/^\d{4}-\d{2}-\d{2}/.test(String(g || '')) ? `${g.slice(8, 10)}/${g.slice(5, 7)}/${g.slice(0, 4)}` : '');
 const giornoMese = g => `${g.slice(8, 10)}/${g.slice(5, 7)}`;
 const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
@@ -342,7 +347,7 @@ function eccessoRiga(r) {
 function righeOrdine(o) {
   if (o.righe.length === 0) return '<p class="mg-pf-niente">Quest\'ordine non ha righe.</p>';
   return o.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-    <span class="mg-sec">${e(soloNumero(r.arrivata))} di ${e(soloNumero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · residuo <b>${e(soloNumero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
+    <span class="mg-sec">${e(diQuanti(r))}${r.manca > 0 ? ` · residuo <b>${e(soloNumero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
 }
 
 // --- «Passata»: una regola sola per «Per fornitore» e «Ordini aperti» -----------------

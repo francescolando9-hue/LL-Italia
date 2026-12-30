@@ -5,13 +5,15 @@
 //   1. I testi: quattro frasi, ognuna entro 15 parole, col rimando a «Per data».
 //   2. «Per fornitore» al telefono: «140 sacchi», «1 bancale», quattro decimali, numero e unità uniti
 //      da uno spazio che non va a capo; una quantità che manca è «Quantità non indicata», mai «—» né 0.
+//   4. Le righe degli ordini. Telefono: «4 di 10 sacchi», «0 di 1 bancale», «4 sacchi · ordinato non
+//      indicato». Da PC l'unità una volta, al plurale; «non indicato» sotto Ordinato, «—» sotto Residuo.
 //   3. Il formato dei numeri sta solo in core/unita.js: nessuna pagina del Magazzino ne ha uno suo, e
 //      nessuna accosta a mano numero e unità di un carico.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { soloNumero } from '../../core/unita.js';
-import { raggruppa, filtra, disegnaBlocchi } from '../../modules/magazzino/fornitori.js';
+import { raggruppa, filtra, disegnaBlocchi, diQuanti, celleOrdine } from '../../modules/magazzino/fornitori.js';
 import { SCRITTA_ARRIVATO, fraseFuori } from '../../modules/magazzino/materiali.js';
 import { FRASI } from '../../modules/magazzino/servizio.js';
 
@@ -46,4 +48,18 @@ test('3 un formato solo per tutto il Magazzino', () => {
     assert.doesNotMatch(testo, /NumberFormat/, `${f}: un formato suo`);
     assert.doesNotMatch(testo, /\((?:c|m)\.quantita\)\)\} \$\{e\(/, `${f}: numero e unità accostati a mano`);
   }
+});
+
+test('4 le righe degli ordini', () => {
+  const riga = (ordinata, arrivata, unita) => ({ articolo: 'Colla', ordinata, arrivata, manca: ordinata === null ? null : Math.max(0, ordinata - arrivata), unita });
+  const chiaro = x => x.replace(/\u00a0/g, ' ');
+  assert.equal(chiaro(diQuanti(riga(10, 4, 'sacco'))), '4 di 10 sacchi');
+  assert.equal(chiaro(diQuanti(riga(1, 0, 'bancale'))), '0 di 1 bancale');
+  // Un solo punto dove andare a capo: dopo il «·».
+  assert.deepEqual(diQuanti(riga(null, 4, 'sacco')).split(' ').map(chiaro), ['4 sacchi ·', 'ordinato non indicato']);
+  assert.deepEqual(celleOrdine(riga(1, 0, 'bancale')), { ordinato: '1', arrivato: '0', residuo: '1', unita: 'bancali' });
+  assert.deepEqual(celleOrdine(riga(null, 4, 'pz')), { ordinato: 'non indicato', arrivato: '4', residuo: '—', unita: 'pz' });
+  const ordine = { id: 1, data: '2026-12-01', numero: '', fornitore: 'Alfa Prova srl', idFornitore: 41, consegnaPrevista: null, arrivate: 0, righe: [riga(10, 4, 'sacco')] };
+  const html = chiaro(disegnaBlocchi(filtra(raggruppa({ ordini: [ordine] })), { commessa: 'MNG', aperti: new Set() }));
+  assert.ok(html.includes('4 di 10 sacchi · residuo <b>6</b>'), html);
 });

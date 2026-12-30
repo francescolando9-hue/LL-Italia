@@ -58,8 +58,9 @@ module.exports = {
     let rifiuto = null;
     const altro = flow.stato.risposte;
     let perData = null;
-    flow.stato.risposte = async (d, n, url) => (perData && url.startsWith('/magazzino') && d && d.azione === 'arrivato'
-      ? { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString(), carichi: perData } }
+    let ordiniData = [];
+    flow.stato.risposte = async (d, n, url) => (perData && url.startsWith('/magazzino') && d && ['arrivato', 'ordini'].includes(d.azione)
+      ? { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', troncato: false, letto: new Date().toISOString(), ...(d.azione === 'ordini' ? { ordini: ordiniData } : { carichi: perData }) } }
       : url.startsWith('/magazzino') && d && d.azione === 'materiali'
       ? rifiuto || { stato: 200, corpo: { esito: 'ok', commessa: 'MNG', letto: new Date().toISOString(), ...inVista } } : altro(d, n, url));
 
@@ -230,10 +231,20 @@ module.exports = {
     }
     rifiuto = null;
 
-    registro.titolo('7 bis «Per data»: le quantità scritte come in «Per materiale»');
+    registro.titolo('7 bis Le quantità, scritte in un modo solo in tutto il Magazzino');
     const caricoData = (id, articolo, quantita, unita) => ({ id, idClient: `prova-${id}`, articolo, quantita, unita, fornitore: 'Alfa Laterizi srl', idFornitore: 41, bolla: `N${id}`, fase: 'Murature', natura: 'Materiale', arrivato: '2026-12-08' });
-    perData = [caricoData(801, 'Colla per blocchi', 140, 'sacco'), caricoData(802, 'Paraspigoli zincati', null, 'pz'), caricoData(803, 'Sabbia lavata', 0.1234, 'm³'), caricoData(804, 'Elettroventilatore precablato', null, 'pz')];
-    const ATTESE = '140 sacchi|Quantità non indicata|0,1234 m³|Quantità non indicata';
+    perData = [caricoData(801, 'Colla per blocchi', 140, 'sacco'), caricoData(802, 'Paraspigoli zincati', null, 'pz'), caricoData(803, 'Sabbia lavata', 0.1234, 'm³'), caricoData(804, 'Elettroventilatore precablato', null, 'pz'), caricoData(805, 'Malta inventata', 1250.5, 'sacco')];
+    const rigaOrdine = (articolo, ordinata, arrivata, unita) => ({ articolo, ordinata, arrivata, manca: ordinata === null ? null : Math.max(0, ordinata - arrivata), unita });
+    ordiniData = [{ id: 901, data: '2026-12-01', numero: 'ORD-901', fornitore: 'Alfa Laterizi srl', idFornitore: 41, consegnaPrevista: null, arrivate: 0,
+      righe: [rigaOrdine('Colla per blocchi', 10, 4, 'sacco'), rigaOrdine('Malta inventata dal nome lungo', null, 1250.5, 'sacco'), rigaOrdine('Mattoni', 1, 0, 'bancale'), rigaOrdine('Malta', 2500.5, 1250.5, 'sacco')] }];
+    // Ogni scritta: su quante righe sta, e se esce dal riquadro che la contiene.
+    const misura = (p, sel, dentro) => p.$$eval(sel, (x, d) => x.map(n => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      const q = [...r.getClientRects()].filter(y => y.width > 0); const c = n.closest(d).getBoundingClientRect(); const b = r.getBoundingClientRect();
+      return { testo: n.textContent.replace(/\s+/g, ' ').trim(), righe: new Set(q.map(y => Math.round(y.top))).size, dentro: b.left >= c.left - 0.5 && b.right <= c.right + 0.5, largo: Math.round(b.width) };
+    }), dentro);
+    const intere = x => x.length > 0 && x.every(y => y.righe === 1 && y.dentro);
+    const ATTESE = '140 sacchi|Quantità non indicata|0,1234 m³|Quantità non indicata|1.250,5 sacchi';
     await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     const daPc = await f.$$eval('.mg-arr-riga .mg-arr-quanto', x => x.map(q => q.textContent.replace(/\s+/g, ' ')).join('|'));
     registro.controlla('da PC', daPc === ATTESE, daPc);
@@ -242,9 +253,31 @@ module.exports = {
       const q = await d.pagina.$$eval('.mg-riga[data-carico]', x => x.map(r => {
         const n = r.querySelector('.mg-q'); const t = r.querySelector('.mg-tit'); const a = n.getBoundingClientRect(); const b = r.getBoundingClientRect();
         const testo = document.createRange(); testo.selectNodeContents(t);
-        return { testo: n.textContent.replace(/\s+/g, ' '), dentro: a.right <= b.right + 0.5 && a.height < 40 && testo.getBoundingClientRect().right <= a.left };
+        return { testo: n.textContent.replace(/\s+/g, ' '), dentro: a.right <= b.right + 0.5 && a.height < 40 && (testo.getBoundingClientRect().right <= a.left || r.querySelector('.mg-corpo-riga').getBoundingClientRect().bottom <= a.top + 0.5) };
       }));
       registro.controlla(`al telefono, ${nome}: le stesse scritte, su una riga, che non coprono il nome`, q.map(x => x.testo).join('|') === ATTESE && q.every(x => x.dentro) && await diLato(d.pagina) <= 0, JSON.stringify(q));
+      const DI = '4 di 10 sacchi|1.250,5 sacchi · ordinato non indicato|0 di 1 bancale|1.250,5 di 2.500,5 sacchi';
+      await vai(d, '#/magazzino/MNG/ordini', '.mg-riga-ordine');
+      await d.pagina.click('.mg-riga-ordine');
+      const o = await misura(d.pagina, '.mg-sotto-righe .mg-sottoriga > .mg-sec', '.mg-sottoriga');
+      registro.controlla(`${nome}, righe degli ordini`, o.map(x => x.testo).join('|') === DI && o.every(x => x.dentro) && await diLato(d.pagina) <= 0, JSON.stringify(o));
+      await vai(d, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+      await d.pagina.click('.mg-pf-testa');
+      const pf = await misura(d.pagina, '.mg-pf-riga .mg-q', '.mg-riga');
+      registro.controlla(`${nome}, «Per fornitore»`, pf.length === 5 && intere(pf) && await diLato(d.pagina) <= 0, JSON.stringify(pf));
+    }
+    for (const larga of [1024, 1536]) {
+      await f.setViewportSize({ width: larga, height: 900 });
+      await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
+      await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
+      const teste = await f.$$eval('.mg-pf-materiali th', x => x.map(h => h.textContent).join('|'));
+      const pf = await misura(f, '.mg-pf-materiali .mg-arr-quanto', 'td');
+      registro.controlla(`${larga}, «Per fornitore»: una colonna sola, su una riga`, teste === 'Materiale|Quantità|Ultimo arrivo' && pf.length === 5 && intere(pf), `${teste} · ${JSON.stringify(pf)}`);
+      await vai(F, '#/magazzino/MNG/ordini', 'tr.mg-tr-ordine');
+      await f.click('tr.mg-tr-ordine > td:nth-child(4)');
+      const celle = await misura(f, '.mg-arr-articoli tbody td:not(:first-child)', 'td');
+      registro.controlla(`${larga}, «Ordini aperti»: l'unità una volta, al plurale; «non indicato» e «—»`,
+        celle.map(x => x.testo).join('|') === '10|4|6|sacchi|non indicato|1.250,5|—|sacchi|1|0|1|bancali|2.500,5|1.250,5|1.250|sacchi' && intere(celle), JSON.stringify(celle));
     }
     perData = null;
 

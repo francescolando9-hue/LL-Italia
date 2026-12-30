@@ -27,7 +27,6 @@ import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
 import { etichettaFase } from '../../core/fasi.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
-import { soloNumero } from '../../core/unita.js';
 import { registrato, moduloAcceso } from '../../core/accesso.js';
 import { daPc } from '../../core/schermo.js';
 import { chiama, fraseDi, DA_RIPROVARE, fotoBolla } from './servizio.js';
@@ -36,7 +35,7 @@ import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
   eMateriale, senzaFoto, fotoDelleBolle, numeroDi, bollaHref, ordineHref, fornitoreHtml,
-  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana, quantoHtml,
+  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, nessunOrdine, nessunMateriale, numeroBolla, piana, quantoHtml, diQuanti, celleOrdine,
 } from './fornitori.js';
 import { SCRITTA_ARRIVATO, VUOTO, SOLO_PRESTAZIONI_ARRIVATE, nonDisponibili } from './materiali.js';
 import { disegnaMateriali, avvisoNonDisponibili } from './materiali-vista.js';
@@ -966,11 +965,11 @@ function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settima
     // Dal più recente; a parità di giorno per nome (l'ordine in cui arrivano).
     const recenti = [...b.materiali].sort((x, y) => (y.ultimo || '').localeCompare(x.ultimo || ''));
     return `${titolo(FRASI_FORNITORI_PC.materiale)}<table class="mg-arr-articoli mg-pf-materiali">
-      <colgroup><col><col class="mg-pf-c-q"><col class="mg-pf-c-u"><col class="mg-pf-c-d"></colgroup>
-      <thead><tr><th scope="col">Materiale</th><th scope="col">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
+      <colgroup><col><col class="mg-pf-c-q"><col class="mg-pf-c-d"></colgroup>
+      <thead><tr><th scope="col">Materiale</th><th scope="col">Quantità</th><th scope="col">Ultimo arrivo</th></tr></thead>
       <tbody>${recenti.map(m => `<tr data-materiale="${e(m.articolo)}"><td><span class="mg-arr-cosa"><span class="mg-arr-nome${perMateriale && chiaveTesto(m.articolo).includes(cercato()) ? ' mg-trovato' : ''}" title="${e(m.articolo)}">${e(m.articolo || '—')}</span>${m.daConfermare
         ? `<span class="mg-da-confermare mg-arr-altri">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span></td>
-        <td>${e(soloNumero(m.quantita))}</td><td class="mg-sec">${vuoto(m.unita)}</td><td>${e(corta(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
+        <td>${quantoHtml(m.quantita, m.unita)}</td><td>${e(corta(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
   };
 
   const riga = (b, i) => {
@@ -1078,8 +1077,8 @@ function eccesso(r) {
 function tabellaOrdine(o) {
   return `<table class="mg-arr-articoli">
     <thead><tr><th scope="col">Articolo</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Residuo</th><th scope="col">Unità</th></tr></thead>
-    <tbody>${o.righe.map(r => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${e(soloNumero(r.ordinata))}</td><td class="mg-num">${e(soloNumero(r.arrivata))}${eccesso(r)}</td>
-      <td class="mg-num">${r.manca > 0 ? `<b>${e(soloNumero(r.manca))}</b>` : `<span class="mg-sec">${e(soloNumero(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody>
+    <tbody>${o.righe.map(r => ({ r, x: celleOrdine(r) })).map(({ r, x }) => `<tr><td>${vuoto(r.articolo)}</td><td class="mg-num">${typeof r.ordinata === 'number' ? e(x.ordinato) : `<span class="mg-sec mg-arr-quanto">${e(x.ordinato)}</span>`}</td><td class="mg-num">${e(x.arrivato)}${eccesso(r)}</td>
+      <td class="mg-num">${r.manca > 0 ? `<b>${e(x.residuo)}</b>` : `<span class="mg-sec">${e(x.residuo)}</span>`}</td><td class="mg-sec">${e(x.unita)}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
@@ -1300,7 +1299,7 @@ function disegnaOrdini(corpo, dati, pc, parametri, ritorno) {
       return `<button type="button" class="mg-riga mg-riga-ordine${su ? ' mg-aperta' : ''}" data-ordine="${x.id}" aria-expanded="${su}">
         <span class="mg-corpo-riga">${titolo(x)}</span><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button>
         ${su ? `<div class="mg-sotto-righe">${x.righe.length ? x.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-          <span class="mg-sec">${e(soloNumero(r.arrivata))} di ${e(soloNumero(r.ordinata))} ${e(r.unita)}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
+          <span class="mg-sec">${e(diQuanti(r))}</span>${eccesso(r)}</div>`).join('') : '<div class="mg-sottoriga mg-sec">Quest\'ordine non ha righe.</div>'}
           ${bolleDellOrdine(x, leg, commessa)}</div>` : ''}`;
     }).join('')}</div>${piede(dati, ordini.length, 'ordini')}</section>`;
     corpo.querySelectorAll('.mg-riga-ordine').forEach(b => b.addEventListener('click', () => {
