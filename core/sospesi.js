@@ -1,7 +1,8 @@
 // Ciò che si è mandato e non si sa se è arrivato. Chi ricarica la pagina nei secondi di «Annulla» fa partire la
 // richiesta con `keepalive`, ma il browser a volte la perde prima ancora di metterla in rete (misurato il 30/12/2026,
 // anche con Chrome 159 vero). Il modulo la ricorda qui per un giorno; alla riapertura rilegge lo stato e, se la
-// richiesta non c'è, lo dice. Lo usano il SAL (modules/sal/invio-sospeso.js) e Decisioni.
+// richiesta non c'è, lo dice. Lo usano il SAL (modules/sal/invio-sospeso.js), Decisioni e il
+// Giro fatture (modules/giro-fatture/scelte-sospese.js).
 //
 // Qui non si manda mai niente (Responsabile dell'area, 30/12/2026): si riparte solo con un tocco.
 //
@@ -13,7 +14,7 @@ import { personaDelDispositivo } from './accesso.js';
 export const ATTESA_MS = 15 * 1000;
 export const DURA_MS = 24 * 60 * 60 * 1000;
 
-async function impronta(id) {
+export async function impronta(id) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(id)));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
