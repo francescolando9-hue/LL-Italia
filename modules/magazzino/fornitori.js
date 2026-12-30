@@ -173,7 +173,8 @@ export function raggruppa({ ordini = [], carichi = [], bolle = [] }) {
 //              di ogni nome di `fornitori`, allo stesso posto; 0 se manca)
 //   perOrdine: id dell'ordine → le bolle del suo fornitore, dalla più recente
 //   senzaFotoPerOrdine: id dell'ordine → le bolle del suo fornitore di cui si hanno i carichi ma non
-//              una foto letta: { numero, arrivato }, una per numero e giorno.
+//              una foto letta: { numero, arrivato, conChiave, senzaFoto }, una per numero e giorno (le
+//              due ultime sono quelle che legge `percheNonSiApre`).
 export function legami({ ordini = [], carichi = [], bolle = [] }) {
   const ordiniDi = new Map();
   for (const o of ordini) {
@@ -220,7 +221,11 @@ export function legami({ ordini = [], carichi = [], bolle = [] }) {
     const k = c.bolla ? chiaveBolla(c) : `id:${c.idClient}`;
     if (coperte.has(k)) continue;
     if (!sciolte.has(f)) sciolte.set(f, new Map());
-    sciolte.get(f).set(k, { numero: c.bolla || '', arrivato: c.arrivato || '' });
+    // Di più carichi della stessa bolla basta una chiave vera perché la foto sia «non trovata».
+    const prima = sciolte.get(f).get(k);
+    const conChiave = Boolean(c.idClient) || Boolean(prima && prima.conChiave);
+    const foto = Boolean(c.idClient && !senzaFoto(c)) || Boolean(prima && prima.conChiave && !prima.senzaFoto);
+    sciolte.get(f).set(k, { numero: c.bolla || '', arrivato: c.arrivato || '', conChiave, senzaFoto: conChiave && !foto });
   }
   const senzaFotoPerOrdine = new Map();
   for (const o of ordini) {

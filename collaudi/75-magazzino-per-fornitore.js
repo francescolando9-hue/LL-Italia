@@ -226,6 +226,8 @@ module.exports = {
     const tBeta = await testo(f, `${dentro('Beta Edilizia srl')} .mg-pf-sez-ordini .mg-bol-titolo`);
     registro.controlla('Beta: la consegna mancante si dice nel titolo e non in riga, nessuna «Passata»',
       tBeta.trim() === 'Ordini aperti · 1 senza consegna prevista' && !oBeta.includes('non indicata') && !oBeta.includes('Passata'), `${tBeta} · ${oBeta}`);
+    // La riga c'è: senza, «non indicata» e «Passata» mancherebbero lo stesso.
+    registro.controlla('e la riga dell\'ordine c\'è: una', (await f.$$(`${dentro('Beta Edilizia srl')} .mg-pf-ord`)).length === 1, oBeta);
     await apri(f, 'Delta Elettroforniture spa');
     const delta = (await testo(f, dentro('Delta Elettroforniture spa'))).replace(/\s+/g, ' ');
     registro.controlla('Delta: «Nessun ordine aperto con questo fornitore.»', delta.includes('Nessun ordine aperto con questo fornitore.'), delta.slice(0, 200));
@@ -305,10 +307,11 @@ module.exports = {
       ordini: [...document.querySelectorAll('.mg-pf-ord .mg-sec')].map(x => x.textContent.trim()),
       titolo: (document.querySelector('.mg-pf-sez-ordini .mg-bol-titolo')?.textContent || '').trim(),
       collegate: document.querySelectorAll('a.mg-pf-bolla').length,
+      righeOrdine: document.querySelectorAll('.mg-pf-ord').length,
       righe: document.querySelectorAll('tr.mg-tr-fornitore').length,
     }));
     registro.controlla('cinque righe, senza il filtro «Consegna prevista», ordini senza data, nessuna bolla collegata',
-      vecchio.righe === 5 && !vecchio.filtro && vecchio.ordini.length === 0 && vecchio.titolo === 'Ordini aperti · 1 senza consegna prevista' && vecchio.collegate === 0, JSON.stringify(vecchio));
+      vecchio.righe === 5 && vecchio.righeOrdine === 1 && !vecchio.filtro && vecchio.ordini.length === 0 && vecchio.titolo === 'Ordini aperti · 1 senza consegna prevista' && vecchio.collegate === 0, JSON.stringify(vecchio));
     usaVecchie = false;
 
     // --- 9 Telefono --------------------------------------------------------------------------------------

@@ -39,7 +39,11 @@ const CON_FOTO = BOLLE.map(b => ({
   bolla: `N${b.id}`, fase: 'Murature', natura: 'Materiale', arrivato: b.scattata,
 }));
 // Di Gamma c'è il carico ma non la foto.
-const CARICHI = [...CON_FOTO, { ...CON_FOTO[0], id: 99, idClient: '', fornitore: 'Gamma Finta srl', bolla: 'SF1', arrivato: giornoFa(1) }];
+// Di Delta sette carichi senza foto, di sette bolle: una senza foto per chiave, una con la foto non letta, le altre senza chiave.
+const SCIOLTE = Array.from({ length: 7 }, (_, i) => ({
+  ...CON_FOTO[0], id: 200 + i, idClient: i === 0 ? 'SenzaFoto-200' : i === 1 ? 'persa-201' : '', fornitore: 'Delta Campione srl', bolla: `S${i + 1}`, arrivato: giornoFa(i),
+}));
+const CARICHI = [...CON_FOTO, { ...CON_FOTO[0], id: 99, idClient: '', fornitore: 'Gamma Finta srl', bolla: 'SF1', arrivato: giornoFa(1) }, ...SCIOLTE];
 
 module.exports = {
   nome: 'La forma di «Magazzino › Ordini aperti» da PC: che cosa non risulta arrivato?',
@@ -144,6 +148,13 @@ module.exports = {
     const sf = await bolle();
     registro.controlla('una bolla senza foto si conta: in testo, senza collegamento e senza «Nessuna»',
       sf.vie === 0 && sf.testo.includes(`Bolla n. SF1 · ${corta(1)}`) && !sf.testo.includes('Nessuna bolla'), sf.testo.slice(-120));
+    await f.click('tr.mg-tr-ordine[data-ordine="607"] > td:nth-child(4)');
+    const sd = await bolle();
+    const sciolte = await f.$$eval('tr.mg-arr-dentro .mg-ord-sciolta', x => x.map(s => s.textContent.replace(/\s+/g, ' ').trim()));
+    registro.controlla('sette bolle senza foto: cinque, poi «e altre 2», e nessun collegamento',
+      sciolte.length === 5 && sd.vie === 0 && sd.testo.endsWith('e altre 2'), sd.testo.slice(-160));
+    registro.controlla('di ognuna il perché, come in «Per fornitore»: «senza foto», «foto non trovata», niente senza chiave',
+      sciolte.slice(0, 3).join('|') === [`Bolla n. S1 · ${corta(0)} senza foto`, `Bolla n. S2 · ${corta(1)} foto non trovata`, `Bolla n. S3 · ${corta(2)}`].join('|'), sciolte.join('|'));
     await f.click('tr.mg-tr-ordine[data-ordine="605"] > td:nth-child(4)');
     registro.controlla('un ordine senza righe lo dice', (await bolle()).testo.startsWith('Quest\'ordine non ha righe.'));
     await f.click('tr.mg-tr-ordine[data-ordine="606"] > td:nth-child(4)');
@@ -206,6 +217,16 @@ module.exports = {
     registro.controlla('sottorighe e nome delle bolle come prima: «12 di 10 pz», «Bolla del …»',
       sotto.length === 1 && sotto[0].startsWith('Lastra di prova 12 di 10 pz') && primaBolla.startsWith('Bolla del '), `${sotto.join('|')} · ${primaBolla}`);
     registro.controlla('niente di lato a 390', await l.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await l.click('.mg-riga-ordine[data-ordine="603"]');
+    const solaSenza = await testo(l, '.mg-sotto-righe .mg-legami');
+    registro.controlla('solo bolle senza foto: non dice «Nessuna»',
+      solaSenza.endsWith('C\'è 1 bolla di questo fornitore, ma la foto non si può aprire.') && !solaSenza.includes('Nessuna bolla'), solaSenza);
+    await l.click('.mg-riga-ordine[data-ordine="607"]');
+    const sette = await testo(l, '.mg-sotto-righe .mg-legami');
+    registro.controlla('con più d\'una il numero', sette.endsWith('Ci sono 7 bolle di questo fornitore, ma la foto non si può aprire.'), sette);
+    await l.click('.mg-riga-ordine[data-ordine="602"]');
+    const nessunaTel = await testo(l, '.mg-sotto-righe .mg-legami');
+    registro.controlla('chi non ne ha davvero: la frase di prima', nessunaTel.endsWith('Nessuna bolla di questo fornitore fra quelle del cantiere.'), nessunaTel);
 
     registro.titolo('8 Bolle che non si leggono');
     for (const [nome, quale] of [['X', 'carichi'], ['Y', 'bolle']]) {
@@ -232,6 +253,13 @@ module.exports = {
     registro.controlla('senza bolle e con l\'elenco troncato dice «fra le più recenti»',
       corta602.includes('Nessuna bolla registrata di questo fornitore dopo l\'ordine fra le più recenti.'), corta602.slice(-100));
     await T.contesto.close();
+    const U = await banco.dispositivo('U', TELEFONO);
+    await vai(U, O, '.mg-riga-ordine');
+    await U.pagina.waitForTimeout(500);
+    await U.pagina.click('.mg-riga-ordine[data-ordine="602"]');
+    const tel602 = await testo(U.pagina, '.mg-sotto-righe .mg-legami');
+    registro.controlla('al telefono, elenco troncato: «fra le più recenti»', tel602.endsWith('Nessuna bolla di questo fornitore fra le più recenti del cantiere.'), tel602);
+    await U.contesto.close();
     troncate = false;
 
     registro.titolo('Console');

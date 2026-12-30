@@ -262,7 +262,7 @@ function vista(el, sotto, parametri) {
         const leg = a && x ? legami(quale === 'bolle'
           ? { bolle: dati.bolle || [], carichi: a.carichi || [], ordini: x.ordini || [] }
           : { ordini: dati.ordini || [], carichi: a.carichi || [], bolle: x.bolle || [] }) : null;
-        if (leg && quale === 'ordini') leg.bolleTroncate = Boolean(x.troncato);
+        if (leg && quale === 'ordini') leg.bolleTroncate = Boolean(x.troncato || a.troncato);
         if (ridisegna) ridisegna(leg);
         ritorno.riporta();
         return;
@@ -353,6 +353,9 @@ export const FRASI_LEGAMI = {
   vaiOrdine: o => `Ordine del ${dataIt(o.data) || '—'}${o.numero ? ` · n. ${o.numero}` : ''}`,
   bolle: 'Bolle arrivate da questo fornitore',
   nessunaBolla: 'Nessuna bolla di questo fornitore fra quelle del cantiere.',
+  // Con bolle di cui si hanno le righe ma non la foto, o con l'elenco tagliato, «nessuna» sarebbe falso.
+  bolleSenzaVia: n => `${n === 1 ? 'C\'è 1 bolla' : `Ci sono ${n} bolle`} di questo fornitore, ma la foto non si può aprire.`,
+  nessunaBollaRecente: 'Nessuna bolla di questo fornitore fra le più recenti del cantiere.',
   vaiBolla: b => `Bolla del ${dataOraIt(b.scattata)}`,
 };
 const vaiA = (href, testo, classe) => `<a class="mg-riga mg-vai ${classe}" href="${href}"><span class="mg-corpo-riga"><span>${e(testo)}</span></span><span class="mg-va" aria-hidden="true">›</span></a>`;
@@ -378,9 +381,11 @@ function bolleDellOrdine(o, leg, commessa) {
   if (leg === undefined) return `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.inLetturaBolle)}</p>`;
   if (leg === null) return '';
   const bolle = leg.perOrdine.get(o.id) || [];
+  const sciolte = (leg.senzaFotoPerOrdine.get(o.id) || []).length;
+  const nessuna = sciolte ? FRASI_LEGAMI.bolleSenzaVia(sciolte) : leg.bolleTroncate ? FRASI_LEGAMI.nessunaBollaRecente : FRASI_LEGAMI.nessunaBolla;
   return `<div class="mg-legami" data-legami-ordine="${o.id}"><div class="mg-legami-titolo">${e(FRASI_LEGAMI.bolle)}</div>${bolle.length
     ? bolle.map(b => vaiA(bollaHref(commessa, b), FRASI_LEGAMI.vaiBolla(b), 'mg-vai-bolla')).join('')
-    : `<p class="mg-sec mg-legami-niente">${e(FRASI_LEGAMI.nessunaBolla)}</p>`}</div>`;
+    : `<p class="mg-sec mg-legami-niente">${e(nessuna)}</p>`}</div>`;
 }
 
 // --- Bolle (M4; dalla 0.66.7 la proposta 3A del Designer, 15/12/2026) ------------------
@@ -1185,7 +1190,8 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     const voci = bolle.slice(0, BOLLE_IN_VISTA).map(({ b, x, g }) => {
       if (b) return `<a class="mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, b)}">${breve(nomeBolla(b, o))} ›</a>`;
       const che = x.numero ? FRASI_BOLLE.numeri([x.numero]) : 'senza numero';
-      return `<span class="mg-sec mg-ord-sciolta">${breve(g ? FRASI_ORDINI.numeroBolla(che, giornoBreve(g)) : `Bolla ${che}`)}</span>`;
+      const perche = percheNonSiApre(x, leg.bolleTroncate);
+      return `<span class="mg-sec mg-ord-sciolta">${breve(g ? FRASI_ORDINI.numeroBolla(che, giornoBreve(g)) : `Bolla ${che}`)}${perche ? ` ${e(perche)}` : ''}</span>`;
     });
     const altre = bolle.length - BOLLE_IN_VISTA;
     // «e altre N» va a capo insieme all'ultima bolla, mai da sola.

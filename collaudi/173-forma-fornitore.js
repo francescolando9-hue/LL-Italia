@@ -236,6 +236,15 @@ module.exports = {
     const a = new Date(Date.parse(`${da}T00:00:00Z`) + 6 * 86400000).toISOString().slice(0, 10);
     const attesa = `Per «calce» nessun ordine nella settimana dal ${gm(da)} al ${gm(a)}. Si trova con «Tutte le settimane».`;
     registro.controlla('e dice quale settimana', await testo(f, '.mg-pf-nessuno') === attesa, await testo(f, '.mg-pf-nessuno'));
+    await f.fill('#mg-pf-cerca', 'vite');
+    await f.selectOption('#mg-pf-settimana', '');
+    await f.waitForTimeout(80);
+    const daRicerca = await aperte(f);
+    await apri(f, 'Alfa');
+    await f.selectOption('#mg-pf-settimana', lunedi(giornoFa(-5)));
+    await f.waitForTimeout(80);
+    registro.controlla('chiusa a mano, resta chiusa cambiando settimana',
+      daRicerca === 'Alfa' && await nomi(f) === 'Alfa' && await aperte(f) === '', `${daRicerca} · ${await nomi(f)} · ${await aperte(f)}`);
     await f.fill('#mg-pf-cerca', 'inesistente');
     await f.waitForTimeout(80);
     registro.controlla('chi non c\'è in nessuna settimana: la frase di sempre',
