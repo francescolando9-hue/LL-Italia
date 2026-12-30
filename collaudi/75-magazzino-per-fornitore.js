@@ -27,7 +27,9 @@
 //      la bolla n. 999 senza collegamento;
 //   5  cerca «malta»: due righe, si apre la prima (Alfa, col solo ordine); Beta ha il
 //      materiale in semibold; «GAMMA»: la sola Gamma, chiusa; «zzz»: la frase;
-//      settimana del 14/12: solo Gamma;
+//      settimana del 14/12: solo Gamma; con «malta» Alfa dice «0 di 2» materiali e sotto
+//      «Nessuno dei 2 materiali arrivati corrisponde alla ricerca.», Beta «1 di 2»; l'ultimo
+//      arrivo di Alfa resta 08/12;
 //   6  dalla bolla n. 100 di Alfa si arriva alla vista «Bolle» con quella bolla
 //      in evidenza;
 //   7  con le liste di prima (senza `ConsegnaPrevista` e `IdClient`) la vista
@@ -35,7 +37,10 @@
 //   8  il lunedì delle settimane: domenica 13/12 → 07/12, lunedì 14/12 → 14/12,
 //      31/12 → 28/12;
 //   9  al telefono, a 390 e a 360: blocchi come prima, con «residuo» e «Passata»;
-//      niente scorrimento di lato, comandi di almeno 44 × 44; nessun errore in console.
+//      niente scorrimento di lato, comandi di almeno 44 × 44; poi a 390: blocchi e bolle
+//      chiusi all'apertura, le tre intestazioni di settimana, residuo 10 e 30 (a zero non si
+//      scrive), la bolla n. 100 con lo stato, ricerca, settimana e blocchi che restano aperti;
+//      nessun errore in console.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { nuovoTelefono } = require('./aiuto');
@@ -247,6 +252,13 @@ module.exports = {
     const malta = await cerca('malta');
     registro.controlla('«malta»: Alfa aperta (solo l\'ordine) e Beta chiusa',
       JSON.stringify(malta) === JSON.stringify([{ n: 'Alfa Laterizi srl', aperto: true, mat: 0, ord: 1 }, { n: 'Beta Edilizia srl', aperto: false, mat: null, ord: null }]), JSON.stringify(malta));
+    const alfaMalta = await celle(f, 'Alfa Laterizi srl');
+    const betaMalta = await celle(f, 'Beta Edilizia srl');
+    registro.controlla('con «malta» in riga: Alfa «0 di 2» materiali, ultimo 08/12, ordine e bolle interi; Beta «1 di 2»',
+      alfaMalta[1] === '0 di 2' && new RegExp(`^${G('08', '12')}$`).test(alfaMalta[2]) && alfaMalta[3] === '1 1 passata' && alfaMalta[4] === '2' && betaMalta[1] === '1 di 2',
+      `${alfaMalta.join(' · ')} / ${betaMalta.join(' · ')}`);
+    const sottoAlfa = (await testo(f, `${dentro('Alfa Laterizi srl')} .mg-pf-sez-materiali`)).trim();
+    registro.controlla('sotto Alfa: «Nessuno dei 2 materiali arrivati corrisponde alla ricerca.»', sottoAlfa === 'Nessuno dei 2 materiali arrivati corrisponde alla ricerca.', sottoAlfa);
     await apri(f, 'Beta Edilizia srl');
     const beta = await righe();
     const trovati = await f.$$eval(`${dentro('Beta Edilizia srl')} .mg-trovato`, x => x.length);
@@ -321,6 +333,42 @@ module.exports = {
       });
       registro.controlla(`${larghezza}: niente di lato, nessun comando sotto 44, materiali in righe`, !m.largo && m.piccoli.length === 0 && m.righe === 4, JSON.stringify(m).slice(0, 240));
     }
+
+    const q = L.pagina;
+    await vai(L, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+    const stato = () => q.$$eval('.mg-pf-blocco', x => x.map(d => ({ n: d.dataset.fornitore.split(' ')[0], aperto: d.open, mat: d.querySelectorAll('[data-materiale]').length, ord: d.querySelectorAll('.mg-pf-ordine').length })));
+    const su = async () => (await stato()).filter(x => x.aperto).map(x => x.n).join();
+    const chiusi = await q.$$eval('.mg-pf-blocco, .mg-pf-bolle', x => x.every(d => !d.open));
+    registro.controlla('telefono: blocchi e bolle chiusi all\'apertura', chiusi && (await stato()).length === 5);
+    for (const n of ['Alfa Laterizi srl', 'Beta Edilizia srl', 'Gamma Idraulica srl']) await q.click(`${blocco(n)} > summary`);
+    await q.waitForTimeout(150);
+    const settimanaDi = n => parole(q, `${blocco(n)} .mg-pf-settimana`).then(x => x.join('|'));
+    const settimane = [await settimanaDi('Alfa Laterizi srl'), await settimanaDi('Beta Edilizia srl'), await settimanaDi('Gamma Idraulica srl')];
+    registro.controlla('telefono: «Settimana dal 07/12 al 13/12», «Senza data prevista», «Settimana dal 14/12 al 20/12»',
+      settimane.join(' / ').toLowerCase() === 'settimana dal 07/12 al 13/12 / senza data prevista / settimana dal 14/12 al 20/12', settimane.join(' / '));
+    const residui = await q.$$eval(`${blocco('Alfa Laterizi srl')} .mg-sottoriga`, x => x.map(r => (/residuo\s+(\S+)/.exec(r.textContent) || [])[1] || '0'));
+    registro.controlla('telefono: residuo 0 (non scritto), 10 e 30', residui.join() === '0,10,30', residui.join());
+    const bolleChiuse = await q.$eval(`${blocco('Alfa Laterizi srl')} .mg-pf-bolle`, d => !d.open && /^2 bolle/.test(d.querySelector('summary').innerText.trim()));
+    registro.controlla('telefono: «2 bolle», chiuse anche a blocco aperto', bolleChiuse);
+    await q.click(`${blocco('Alfa Laterizi srl')} .mg-pf-bolle > summary`);
+    const prima100 = (await testo(q, `${blocco('Alfa Laterizi srl')} a.mg-pf-bolla`)).replace(/\s+/g, ' ');
+    registro.controlla('telefono: «Bolla n. 100 · 08/12/2026», con lo stato', /^Bolla n\. 100 · 08\/12\/2026 Arrivata/.test(prima100), prima100);
+    await q.fill('#mg-pf-cerca', 'malta');
+    await q.waitForTimeout(150);
+    const malto = await stato();
+    registro.controlla('telefono, «malta»: Alfa (solo l\'ordine) e Beta, aperti',
+      JSON.stringify(malto) === JSON.stringify([{ n: 'Alfa', aperto: true, mat: 0, ord: 1 }, { n: 'Beta', aperto: true, mat: 1, ord: 1 }]), JSON.stringify(malto));
+    const dettoAlfa = (await testo(q, blocco('Alfa Laterizi srl'))).replace(/\s+/g, ' ');
+    registro.controlla('telefono: «Nessuno dei 2 materiali arrivati corrisponde alla ricerca.»', dettoAlfa.includes('Nessuno dei 2 materiali arrivati corrisponde alla ricerca.'), dettoAlfa.slice(0, 300));
+    await q.fill('#mg-pf-cerca', '');
+    await q.waitForTimeout(150);
+    registro.controlla('telefono: tolta la ricerca restano aperti i tre di prima', await su() === 'Alfa,Beta,Gamma', await su());
+    await q.selectOption('#mg-pf-settimana', '2026-12-14');
+    await q.waitForTimeout(150);
+    registro.controlla('telefono, settimana del 14/12: solo Gamma, aperta', JSON.stringify((await stato()).map(x => [x.n, x.aperto])) === JSON.stringify([['Gamma', true]]), JSON.stringify(await stato()));
+    await q.selectOption('#mg-pf-settimana', '');
+    await q.waitForTimeout(150);
+    registro.controlla('telefono: tolta la settimana, cinque blocchi e aperti i tre di prima', (await stato()).length === 5 && await su() === 'Alfa,Beta,Gamma', await su());
 
     // --- Console ---------------------------------------------------------------------------------------
     registro.titolo('Console');

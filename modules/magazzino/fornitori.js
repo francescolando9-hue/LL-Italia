@@ -229,7 +229,8 @@ export function settimaneDi(blocchi) {
 // Cerca e settimana. Il nome del fornitore che corrisponde tiene il blocco
 // intero; altrimenti restano solo i materiali e gli ordini col materiale
 // cercato. La settimana filtra gli ordini: con una settimana scelta restano
-// i fornitori che hanno ordini in quella settimana.
+// i fornitori che hanno ordini in quella settimana. `tutti` è il blocco intero: ciò che il
+// filtro toglie c'è ancora, e non si dice «nessuno».
 export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
   const q = chiaveTesto(cerca);
   const ha = s => chiaveTesto(s).includes(q);
@@ -246,7 +247,7 @@ export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
       ordini = ordini.filter(o => o.settimana === settimana);
       if (ordini.length === 0) continue;
     }
-    out.push({ ...b, materiali, ordini, bolle });
+    out.push({ ...b, materiali, ordini, bolle, tutti: b });
   }
   return out;
 }
@@ -256,6 +257,11 @@ export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
 export const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti o lavorazioni';
 export const NIENTE_ARRIVATO = 'Non risulta arrivato niente da questo fornitore.';
 export const NESSUN_ORDINE = 'Nessun ordine aperto con questo fornitore.';
+// Il vuoto fatto dalla ricerca: il fornitore ne ha `n` e nessuno corrisponde.
+export const nessunOrdine = n => (!n ? NESSUN_ORDINE : n === 1
+  ? 'L\'ordine aperto non corrisponde alla ricerca.' : `Nessuno dei ${n} ordini aperti corrisponde alla ricerca.`);
+export const nessunMateriale = n => (!n ? NIENTE_ARRIVATO : n === 1
+  ? 'Il materiale arrivato non corrisponde alla ricerca.' : `Nessuno dei ${n} materiali arrivati corrisponde alla ricerca.`);
 // La riga in testa al blocco: cosa c'è dentro, in breve.
 function sommario(b) {
   const parti = [];
@@ -274,7 +280,7 @@ export function fraseFaseDaConfermare(m) {
 
 function materiali(b) {
   if (b.soloPrestazioni) return `<p class="mg-pf-niente">${e(SOLO_PRESTAZIONI)}.</p>`;
-  if (b.materiali.length === 0) return `<p class="mg-pf-niente">${e(NIENTE_ARRIVATO)}</p>`;
+  if (b.materiali.length === 0) return `<p class="mg-pf-niente">${e(nessunMateriale(b.tutti.materiali.length))}</p>`;
   return `<div class="mg-righe">${b.materiali.map(m => `<div class="mg-riga mg-pf-riga" data-materiale="${e(m.articolo)}"><span class="mg-corpo-riga"><span class="mg-tit">${e(m.articolo || '—')}</span>
     <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span>
     <b class="mg-q">${e(numero(m.quantita))} ${e(m.unita)}</b></div>`).join('')}</div>`;
@@ -310,7 +316,7 @@ export function passata(o, oggi = giornoDiRoma(new Date().toISOString())) {
 }
 
 function ordini(b, commessa) {
-  if (b.ordini.length === 0) return `<p class="mg-pf-niente">${e(NESSUN_ORDINE)}</p>`;
+  if (b.ordini.length === 0) return `<p class="mg-pf-niente">${e(nessunOrdine(b.tutti.ordini.length))}</p>`;
   const gruppi = [];
   for (const o of b.ordini) {
     const g = gruppi[gruppi.length - 1];

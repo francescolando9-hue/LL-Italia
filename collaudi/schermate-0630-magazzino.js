@@ -167,8 +167,8 @@ async function main() {
         await identita.dispositivi.sposta(await identita.dispositivo(impronta), 'abilitati', { Abilitato: new Date().toISOString(), Persona: persona });
         await t.pagina.evaluate(async () => (await import('./core/accesso.js')).aggiornaAccesso());
 
-        await vai(t, '#/magazzino/CED/fornitori', '.mg-pf-blocco');
-        await t.pagina.click('.mg-pf-blocco[data-fornitore="Alfa Laterizi srl"] > summary');
+        await vai(t, '#/magazzino/CED/fornitori', mobile ? '.mg-pf-blocco' : '.mg-pf-pc');
+        await t.pagina.click(mobile ? '.mg-pf-blocco[data-fornitore="Alfa Laterizi srl"] > summary' : 'tr.mg-tr-fornitore[data-fornitore="Alfa Laterizi srl"] > td:nth-child(2)');
         await salva(t, `01-${dove}-per-fornitore-blocco-aperto`, tema, w, h);
         await t.pagina.selectOption('#mg-pf-settimana', '2026-12-07');
         await salva(t, `02-${dove}-per-fornitore-settimana`, tema, w, h);

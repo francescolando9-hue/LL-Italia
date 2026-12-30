@@ -19,7 +19,7 @@ const VISTE = [
   ['Arrivato', `${M}/arrivato`, 'a[data-apre-bolla]'],
   ['Bolle', `${M}/bolle?bolla=501`, '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga'],
   ['Ordini', `${M}/ordini?ordine=602`, '.mg-legami'],
-  ['Fornitori', `${M}/fornitori?fornitore=43`, '.mg-pf-blocco'],
+  ['Fornitori', `${M}/fornitori?fornitore=43`, '.mg-pf-blocco, .mg-pf-pc'],
 ];
 
 async function principale() {
@@ -36,7 +36,7 @@ async function principale() {
         for (const [nome, hash, pronta] of VISTE) {
           await banco.vai(t, hash, pronta);
           // Prima il collegamento non c'era: il blocco si apre a mano, così le due tavole si confrontano.
-          if (nome === 'Fornitori') await p.evaluate(() => { document.querySelector('.mg-pf-blocco[data-fornitore^="Gamma"]').open = true; });
+          if (nome === 'Fornitori') await p.evaluate(() => { const b = document.querySelector('.mg-pf-blocco[data-fornitore^="Gamma"]'); if (b) b.open = true; });
           await p.waitForTimeout(400);
           await p.evaluate(() => window.scrollTo(0, 0));
           await p.waitForTimeout(150);

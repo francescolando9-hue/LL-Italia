@@ -43,8 +43,10 @@ async function principale() {
         await scatta('Elenco');
         await banco.vai(t, '#/magazzino/MNG/bolle?bolla=501', '.mg-bolla-dentro .mg-sottoriga');
         await scatta('Bolla');
-        await banco.vai(t, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
-        await p.evaluate(() => document.querySelectorAll('.mg-pf-blocco, .mg-pf-bolle').forEach(d => { d.open = true; }));
+        await banco.vai(t, '#/magazzino/MNG/fornitori', largo === 390 ? '.mg-pf-blocco' : '.mg-pf-pc');
+        // Da PC si apre una riga sola: la prima.
+        if (largo === 390) await p.evaluate(() => document.querySelectorAll('.mg-pf-blocco, .mg-pf-bolle').forEach(d => { d.open = true; }));
+        else await p.click('tr.mg-tr-fornitore > td:nth-child(2)');
         await scatta('Fornitori');
         await banco.vai(t, '#/magazzino/SNZ2.2/arrivato', '.mg-vuoto, [data-carico]');
         await scatta('SoloTrasporti');

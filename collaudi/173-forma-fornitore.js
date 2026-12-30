@@ -6,6 +6,7 @@
 // Le tre risposte del Magazzino (ordini, arrivato, bolle) sono finte, nella forma della funzione.
 //   fornitore   materiali (ultimo arrivo)           ordini                                  bolle
 //   Alfa        Mattone (ieri), Calce (20 giorni)   tre: due passate, uno fra 5 giorni      7
+//                                                    (quello fra 5 giorni ordina «Vite speciale»)
 //   Beta        nessuno                             uno, consegna fra 5 giorni              0
 //   Gamma       Tubo (3 giorni fa)                  nessuno                                 1
 //   senza nome  Sabbia (40 giorni fa)               nessuno                                 1
@@ -14,11 +15,17 @@ const { creaBanco, PC, TELEFONO } = require('./banco-arrivato');
 const ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 const giornoFa = n => ROMA.format(new Date(Date.now() - n * 86400000));
 const riga = (articolo, ordinata, arrivata) => ({ articolo, ordinata, arrivata, manca: ordinata - arrivata, unita: 'pz' });
-const ordine = (id, fa, fornitore, idFornitore, consegna) => ({
-  id, data: giornoFa(fa), numero: `ORD-${id}`, fornitore, idFornitore, consegnaPrevista: giornoFa(consegna), arrivate: 0, righe: [riga('Pezzo ordinato', 10, 0)],
+const ordine = (id, fa, fornitore, idFornitore, consegna, articolo = 'Pezzo ordinato') => ({
+  id, data: giornoFa(fa), numero: `ORD-${id}`, fornitore, idFornitore, consegnaPrevista: giornoFa(consegna), arrivate: 0, righe: [riga(articolo, 10, 0)],
 });
+// Il lunedì della settimana di un giorno «AAAA-MM-GG»: è il valore del filtro.
+const lunedi = g => {
+  const d = new Date(`${g}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
 const ORDINI = [
-  ordine(701, 30, 'Alfa Prova srl', 41, 10), ordine(702, 20, 'Alfa Prova srl', 41, 2), ordine(703, 5, 'Alfa Prova srl', 41, -5),
+  ordine(701, 30, 'Alfa Prova srl', 41, 10), ordine(702, 20, 'Alfa Prova srl', 41, 2), ordine(703, 5, 'Alfa Prova srl', 41, -5, 'Vite speciale'),
   ordine(704, 4, 'Beta Esempio spa', 42, -5),
 ];
 const carico = (id, fa, fornitore, idFornitore, articolo, chiave = `prova-${id}`) => ({
@@ -98,8 +105,14 @@ module.exports = {
     await apri(f, 'Alfa');
     const ordini = await f.$$eval('.mg-pf-ord', x => x.map(r => Number(r.dataset.ordine)).join());
     registro.controlla('gli ordini dal più recente, una riga ciascuno, due «Passata»',
-      ordini === '703,702,701' && (await f.$$('.mg-pf-ord .mg-passata')).length === 2 && !(await testo(f, '.mg-pf-sez-ordini')).includes('Pezzo ordinato'), ordini);
+      ordini === '703,702,701' && (await f.$$('.mg-pf-ord .mg-passata')).length === 2 && !/Pezzo ordinato|Vite speciale/.test(await testo(f, '.mg-pf-sez-ordini')), ordini);
     registro.controlla('le 5 bolle più recenti, poi «e altre 2»', (await f.$$('.mg-bol-dentro a.mg-pf-bolla')).length === 5 && (await testo(f, '.mg-pf-sez-bolle')).endsWith('e altre 2'), await testo(f, '.mg-pf-sez-bolle'));
+    registro.controlla('titolo «Bolle registrate di questo fornitore»', await testo(f, '.mg-pf-sez-bolle .mg-bol-titolo') === 'Bolle registrate di questo fornitore', await testo(f, '.mg-pf-sez-bolle .mg-bol-titolo'));
+    const cinque = await f.$$eval('.mg-bol-dentro a.mg-pf-bolla', x => x.map(a => `${a.dataset.bolla} ${a.textContent.replace(/\s+/g, ' ').trim()}`));
+    registro.controlla('sono le n. N1–N5, dalla più recente, con la data «GG/MM»',
+      cinque.join('|') === [1, 2, 3, 4, 5].map(n => `${n} Bolla n. N${n} · ${corta(n)} ›`).join('|'), cinque.join(' / '));
+    const date = await testo(f, '.mg-pf-ord[data-ordine="701"]');
+    registro.controlla('date «GG/MM» anche negli ordini', date.includes(`Ordine del ${corta(30)} ·`) && date.includes(`consegna prevista ${corta(10)}`), date);
     const materiali = await f.$$eval('.mg-pf-materiali tbody tr', x => x.map(r => r.dataset.materiale).join('|'));
     registro.controlla('i materiali dal più recente', materiali === 'Mattone inventato|Calce di prova', materiali);
     const righe = await f.$$eval('.mg-pf-materiali tbody tr', x => x.map(r => Math.round(r.getBoundingClientRect().height)));
@@ -121,13 +134,65 @@ module.exports = {
     await f.waitForTimeout(80);
     registro.controlla('«calce»: solo Alfa, aperta, in semibold; le bolle restano in riga',
       await nomi(f) === 'Alfa' && await aperte(f) === 'Alfa' && await testo(f, '.mg-trovato') === 'Calce di prova' && (await celle('Alfa'))[4] === '7', `${await nomi(f)} · ${await aperte(f)}`);
-    await f.fill('#mg-pf-cerca', '');
-    await f.waitForTimeout(80);
+    const scrivi = async q => {
+      await f.fill('#mg-pf-cerca', q);
+      await f.waitForTimeout(80);
+    };
+    const inCalce = await celle('Alfa');
+    registro.controlla('«calce»: «1 di 2», «0 di 3», ultimo arrivo del fornitore (ieri), le passate restano',
+      inCalce.join('|') === ['Alfa Prova', '1 di 2', corta(1), '0 di 3 2 passate', '7'].join('|'), inCalce.join('|'));
+    registro.controlla('e sotto: «Nessuno dei 3 ordini aperti corrisponde alla ricerca.»',
+      (await testo(f, '.mg-pf-sez-ordini')).endsWith('Nessuno dei 3 ordini aperti corrisponde alla ricerca.'), await testo(f, '.mg-pf-sez-ordini'));
+    await scrivi('vite');
+    const inVite = await celle('Alfa');
+    registro.controlla('«vite»: «0 di 2», «1 di 3»', inVite[1] === '0 di 2' && inVite[3] === '1 di 3 2 passate', inVite.join('|'));
+    registro.controlla('e sotto: «Nessuno dei 2 materiali arrivati corrisponde alla ricerca.»',
+      await testo(f, '.mg-pf-sez-materiali') === 'Nessuno dei 2 materiali arrivati corrisponde alla ricerca.', await testo(f, '.mg-pf-sez-materiali'));
+    await scrivi('tubo');
+    registro.controlla('chi non ne ha davvero: «Nessun ordine aperto con questo fornitore.»',
+      (await testo(f, '.mg-pf-sez-ordini')).endsWith('Nessun ordine aperto con questo fornitore.') && (await celle('Gamma'))[3] === '—', await testo(f, '.mg-pf-sez-ordini'));
+    const singole = await f.evaluate(async () => {
+      const m = await import('./modules/magazzino/fornitori.js');
+      return [m.nessunOrdine(1), m.nessunMateriale(1)];
+    });
+    registro.controlla('con uno solo: le due frasi al singolare',
+      singole.join('|') === 'L\'ordine aperto non corrisponde alla ricerca.|Il materiale arrivato non corrisponde alla ricerca.', singole.join('|'));
+    await scrivi('');
     registro.controlla('tolta la ricerca torna la riga scelta prima', await aperte(f) === 'Gamma', await aperte(f));
+    await vai(L, V, '.mg-pf-blocco');
+    await L.pagina.fill('#mg-pf-cerca', 'calce');
+    await L.pagina.waitForTimeout(150);
+    const telCalce = await testo(L.pagina, '.mg-pf-blocco[data-fornitore^="Alfa"]');
+    registro.controlla('al telefono, «calce»: la frase sugli ordini, e nessuna sulle bolle',
+      telCalce.includes('Nessuno dei 3 ordini aperti corrisponde alla ricerca.') && !telCalce.includes('Nessun ordine aperto') && !/bolla registrata/.test(telCalce), telCalce);
+    await L.pagina.fill('#mg-pf-cerca', 'vite');
+    await L.pagina.waitForTimeout(150);
+    const telVite = await testo(L.pagina, '.mg-pf-blocco[data-fornitore^="Alfa"]');
+    registro.controlla('al telefono, «vite»: la frase sui materiali',
+      telVite.includes('Nessuno dei 2 materiali arrivati corrisponde alla ricerca.') && !telVite.includes('Non risulta arrivato'), telVite);
+
+    // «Indietro» con la riga aperta dalla ricerca: non diventa la scelta.
+    await pronta(F);
+    await apri(f, 'Gamma');
+    await scrivi('calce');
+    await f.click('.mg-bol-dentro a.mg-pf-bolla[data-bolla="1"]');
+    await f.waitForSelector('.mg-tabella tr.mg-evidenza', { timeout: 8000 }).catch(() => {});
+    await f.evaluate(() => history.back());
+    await f.waitForSelector('.mg-pf-pc', { timeout: 8000 }).catch(() => {});
+    await f.waitForTimeout(700);
+    registro.controlla('«Indietro» ritrova la riga aperta dalla ricerca', await aperte(f) === 'Alfa', await aperte(f));
+    await scrivi('');
+    registro.controlla('e cancellando il testo torna quella scelta prima', await aperte(f) === 'Gamma', await aperte(f));
 
     registro.titolo('4 Da un collegamento, e «Indietro»');
     await pronta(F, '?fornitore=43');
     registro.controlla('si apre solo Gamma, cerca vuota', await aperte(f) === 'Gamma' && await f.$eval('#mg-pf-cerca', x => x.value) === '', await aperte(f));
+    const misura = f.viewportSize();
+    await f.setViewportSize({ width: misura.width, height: 320 });
+    await pronta(F, '?fornitore=43');
+    const vista = await f.$eval('tr.mg-tr-fornitore.mg-aperta', r => { const q = r.getBoundingClientRect(); return { su: Math.round(q.top), giu: Math.round(q.bottom), alto: window.innerHeight }; });
+    registro.controlla('su uno schermo basso la sua riga è in vista', vista.su >= 0 && vista.giu <= vista.alto, JSON.stringify(vista));
+    await f.setViewportSize(misura);
     await pronta(F);
     await f.fill('#mg-pf-cerca', 'prova');
     await ordinaPer('ultimo');
@@ -144,6 +209,27 @@ module.exports = {
 
     registro.titolo('5 Il filtro «Consegna prevista»');
     registro.controlla('con le date c\'è', (await f.$('#mg-pf-settimana')) !== null);
+    // La sezione 4 lascia una ricerca e un ordine scelto: si riparte puliti.
+    await vai(F, '#/home', '#barra-moduli');
+    await pronta(F);
+    await f.selectOption('#mg-pf-settimana', lunedi(giornoFa(-5)));
+    await f.waitForTimeout(80);
+    const sett = await celle('Alfa');
+    registro.controlla('la settimana fra 5 giorni: Alfa e Beta, «1 di 3», i materiali restano 2',
+      await nomi(f) === 'Alfa,Beta' && sett[1] === '2' && sett[3] === '1 di 3 2 passate', `${await nomi(f)} · ${sett.join('|')}`);
+    await apri(f, 'Alfa');
+    const soli = await f.$$eval('.mg-pf-ord', x => x.map(r => r.dataset.ordine).join());
+    registro.controlla('aperta, il solo ordine di quella settimana', soli === '703', soli);
+    await f.fill('#mg-pf-cerca', 'vite');
+    await f.waitForTimeout(80);
+    const insieme = await celle('Alfa');
+    registro.controlla('con «vite» insieme: la sola Alfa, «0 di 2» e «1 di 3»',
+      await nomi(f) === 'Alfa' && insieme[1] === '0 di 2' && insieme[3] === '1 di 3 2 passate', `${await nomi(f)} · ${insieme.join('|')}`);
+    await f.fill('#mg-pf-cerca', 'calce');
+    await f.waitForTimeout(80);
+    registro.controlla('«calce» in quella settimana non c\'è', (await f.$$('tr.mg-tr-fornitore')).length === 0 && (await f.$('.mg-pf-nessuno')) !== null, await nomi(f));
+    await f.fill('#mg-pf-cerca', '');
+    await f.selectOption('#mg-pf-settimana', '');
     senzaDate = true;
     const S = await banco.dispositivo('S', PC);
     await pronta(S);
@@ -170,7 +256,9 @@ module.exports = {
     guastoBolle = false;
 
     registro.titolo('Console');
-    registro.controllaConsole([F, G].flatMap(x => x.errori));
+    // L e X hanno avuto apposta il 500 delle bolle.
+    registro.controllaConsole([F, G, S].flatMap(x => x.errori));
+    registro.controllaConsole([L, X].flatMap(x => x.errori), ['status of 500']);
     for (const x of [F, L, G]) await x.contesto.close();
   },
 };
