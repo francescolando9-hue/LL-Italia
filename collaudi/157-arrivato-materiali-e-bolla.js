@@ -89,7 +89,8 @@ module.exports = {
     await collegati(f);
     const tagliate = await numeri(f);
     registro.controlla('elenco tagliato: «foto non trovata fra le più recenti»', Boolean(tagliate[7]) && tagliate[7].testo === 'n. 88 · foto non trovata fra le più recenti', JSON.stringify(tagliate[7]));
-    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
+    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
+    await f.click('tr.mg-tr-fornitore[data-fornitore^="Delta"] > td:nth-child(2)');
     const delta = await f.$$eval('.mg-pf-bolla', x => x.map(b => b.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.includes('n. 88')).join());
     registro.controlla('e lo stesso in «Per fornitore»', /foto non trovata fra le più recenti$/.test(delta), delta);
     stato.bolle = '';
@@ -162,16 +163,25 @@ module.exports = {
     registro.controlla('e le bolle non si leggono', stato.azioni.includes('arrivato') && !stato.azioni.includes('bolle') && vuoto !== '', stato.azioni.join());
 
     registro.titolo('7 «Per fornitore»');
-    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-blocco');
-    const blocchi = await f.$$eval('.mg-pf-blocco', x => Object.fromEntries(x.map(b => [b.dataset.fornitore.split(' ')[0], {
-      testa: b.querySelector('summary .mg-sec').textContent.trim(), materiali: b.querySelectorAll('[data-materiale]').length,
-      vie: [...b.querySelectorAll('a.mg-pf-bolla')].map(a => a.getAttribute('href')).join(), bolle: [...b.querySelectorAll('.mg-pf-bolla')].map(a => a.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
-    }])));
-    registro.controlla('Alfa: 1 materiale arrivato', blocchi.Alfa.materiali === 1 && blocchi.Alfa.testa.startsWith('1 materiale arrivato'), JSON.stringify(blocchi.Alfa));
+    await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
+    // Da PC (30/12/2026) una riga aperta alla volta: si aprono una dopo l'altra.
+    const blocchi = {};
+    for (const nome of await f.$$eval('tr.mg-tr-fornitore', x => x.map(r => r.dataset.fornitore))) {
+      await f.click(`tr.mg-tr-fornitore[data-fornitore="${nome}"] > td:nth-child(2)`);
+      blocchi[nome.split(' ')[0]] = await f.$eval(`tr.mg-tr-fornitore[data-fornitore="${nome}"]`, r => {
+        const b = r.nextElementSibling;
+        return {
+          quanti: r.cells[1].textContent.trim(), materiali: b.querySelectorAll('[data-materiale]').length,
+          frase: b.querySelector('.mg-pf-sez-materiali').textContent.replace(/\s+/g, ' ').trim(),
+          vie: [...b.querySelectorAll('a.mg-pf-bolla')].map(a => a.getAttribute('href')).join(), bolle: [...b.querySelectorAll('.mg-pf-bolla')].map(a => a.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
+        };
+      });
+    }
+    registro.controlla('Alfa: 1 materiale arrivato', blocchi.Alfa.materiali === 1 && blocchi.Alfa.quanti === '1', JSON.stringify(blocchi.Alfa));
     registro.controlla('Epsilon: nessun materiale, detto col motivo, e la sua bolla si apre',
-      Boolean(blocchi.Epsilon) && blocchi.Epsilon.materiali === 0 && blocchi.Epsilon.testa === 'Nessun materiale: solo trasporti o lavorazioni' && blocchi.Epsilon.vie === via(505), JSON.stringify(blocchi.Epsilon));
+      Boolean(blocchi.Epsilon) && blocchi.Epsilon.materiali === 0 && blocchi.Epsilon.quanti === '—' && blocchi.Epsilon.frase === 'Nessun materiale: solo trasporti o lavorazioni.' && blocchi.Epsilon.vie === via(505), JSON.stringify(blocchi.Epsilon));
     registro.controlla('Beta: le due foto della bolla, tutte e due da aprire', blocchi.Beta.vie.split(',').sort().join() === [via(502), via(503)].join(), blocchi.Beta.vie);
-    registro.controlla('Delta: n. 77 «senza foto», n. 88 «non trovata»', blocchi.Delta.vie === '' && /n\. 77 · 03\/12\/2026\s?senza foto/.test(blocchi.Delta.bolle) && /n\. 88 · 02\/12\/2026\s?foto non trovata/.test(blocchi.Delta.bolle), blocchi.Delta.bolle);
+    registro.controlla('Delta: n. 77 «senza foto», n. 88 «non trovata»', blocchi.Delta.vie === '' && /n\. 77 · 03\/12(\/2026)?\s?senza foto/.test(blocchi.Delta.bolle) && /n\. 88 · 02\/12(\/2026)?\s?foto non trovata/.test(blocchi.Delta.bolle), blocchi.Delta.bolle);
     const somma = Object.values(blocchi).reduce((s, b) => s + b.materiali, 0);
     registro.controlla('i materiali dei blocchi sono quanti le righe di «Arrivato»: 5', somma === 5, String(somma));
 

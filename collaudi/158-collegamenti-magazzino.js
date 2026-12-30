@@ -35,12 +35,18 @@ module.exports = {
     const L = await banco.dispositivo('L', TELEFONO);
     const T = await banco.dispositivo('T', STRETTO);
     const pronte = {
-      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', ordini: '.mg-legami, .mg-ordini-pc',
+      arrivato: 'a[data-apre-bolla], #mg-bolle-non-lette', fornitori: '.mg-pf-blocco, .mg-pf-pc', bolle: '.mg-bolla-dentro .mg-sottoriga + .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', ordini: '.mg-legami, .mg-ordini-pc',
     };
     const apri = (t, vista, coda = '') => vai(t, `${M}/${vista}${coda}`, pronte[vista]);
     const inVista = (p, sel) => p.$eval(sel, x => { const r = x.getBoundingClientRect(); return r.top >= -1 && r.top < window.innerHeight - 40; }).catch(() => false);
     const tocca = (p, sel) => p.click(sel, { timeout: 3000 }).then(() => true, () => false);
-    const blocchi = p => p.$$eval('.mg-pf-blocco', x => ({ tutti: x.length, aperti: x.filter(d => d.open).map(d => d.dataset.fornitore) }));
+    // Da PC (30/12/2026) «Per fornitore» è una tabella con una riga aperta; al telefono restano i blocchi.
+    const APERTO = '.mg-pf-blocco[open], tr.mg-tr-fornitore.mg-aperta';
+    const blocchi = p => p.$$eval('.mg-pf-blocco, tr.mg-tr-fornitore', x => ({ tutti: x.length, aperti: x.filter(d => d.open || d.classList.contains('mg-aperta')).map(d => d.dataset.fornitore) }));
+    const apriRiga = async (p, nome) => {
+      await p.click(`tr.mg-tr-fornitore[data-fornitore^="${nome}"] > td:nth-child(2)`);
+      await p.waitForTimeout(150);
+    };
 
     registro.titolo('1 «Arrivato»: dal fornitore al suo blocco');
     for (const [dove, t] of [['PC', F]]) {
@@ -51,10 +57,10 @@ module.exports = {
       const delta = await p.$eval('[data-carico="6"]', r => r.innerText);
       registro.controlla(`${dove}: il nome di Delta si legge, senza freccia`, /Delta Elettroforniture spa(?! ›)/.test(delta), delta.replace(/\s+/g, ' '));
       const toccato = await tocca(p, '[data-carico="1"] .mg-vai-fornitore');
-      await p.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).catch(() => {});
+      await p.waitForSelector(APERTO, { timeout: 8000 }).catch(() => {});
       await p.waitForTimeout(200);
       const b = await blocchi(p);
-      registro.controlla(`${dove}: si apre Alfa e solo Alfa, in vista`, toccato && b.aperti.join() === 'Alfa Laterizi srl' && b.tutti > 4 && await inVista(p, '.mg-pf-blocco[open]'), JSON.stringify(b));
+      registro.controlla(`${dove}: si apre Alfa e solo Alfa, in vista`, toccato && b.aperti.join() === 'Alfa Laterizi srl' && b.tutti > 4 && await inVista(p, APERTO), JSON.stringify(b));
     }
 
     const f = F.pagina;
@@ -70,7 +76,7 @@ module.exports = {
     await apri(F, 'bolle', '?bolla=501');
     const colonna = await f.$$eval('tr.mg-tr-bolla', x => Object.fromEntries(x.map(r => { const a = r.children[1].querySelector('a'); return [r.dataset.bolla, a && `${a.getAttribute('href')} ${a.innerText}`]; })));
     registro.controlla('PC: ogni bolla porta al suo fornitore', colonna[501] === `${via(41)} Alfa Laterizi ›` && colonna[504] === `${via(43)} Gamma Idraulica ›` && colonna[505] === `${via(45)} Epsilon Trasporti ›`, JSON.stringify(colonna));
-    registro.controlla('PC: il tocco porta a Gamma', await tocca(f, 'tr[data-bolla="504"] .mg-vai-fornitore') && await f.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).then(() => true, () => false) && (await blocchi(f)).aperti.join() === 'Gamma Idraulica srl');
+    registro.controlla('PC: il tocco porta a Gamma', await tocca(f, 'tr[data-bolla="504"] .mg-vai-fornitore') && await f.waitForSelector(APERTO, { timeout: 8000 }).then(() => true, () => false) && (await blocchi(f)).aperti.join() === 'Gamma Idraulica srl');
     await apri(L, 'bolle', '?bolla=501');
     const da = await l.$eval('.mg-bolla-da', x => ({ testo: x.innerText.replace(/\s+/g, ' ').trim(), via: (x.querySelector('a') || { getAttribute: () => '' }).getAttribute('href') }));
     registro.controlla('telefono: «Da Alfa Laterizi srl ›» nella bolla aperta', da.testo === 'Da Alfa Laterizi srl ›' && da.via === via(41), JSON.stringify(da));
@@ -89,10 +95,26 @@ module.exports = {
     for (const [dove, t] of [['PC', F], ['telefono', L]]) {
       const p = t.pagina;
       await apri(t, 'fornitori', '?fornitore=43');
-      const o = await p.$$eval('.mg-pf-blocco[open] .mg-pf-ordine a.mg-vai-ordine', x => x.map(a => `${a.getAttribute('href')} ${a.innerText}`));
-      registro.controlla(`${dove}: l'ordine di Gamma è un collegamento`, o.join() === `${M}/ordini?ordine=601 Ordine del 02/11/2026 · n. ORD2026110201 ›`, o.join());
-      registro.controlla(`${dove}: l'ordine evaso non c'è`, (await p.$$('a[href$="ordine=603"]')).length === 0 && (await p.$$('.mg-pf-ordine a.mg-vai-ordine')).length === 11);
-      const toccato = await tocca(p, '.mg-pf-blocco[open] a.mg-vai-ordine');
+      const suoi = dove === 'PC' ? '.mg-pf-ord a.mg-vai-ordine' : '.mg-pf-blocco[open] .mg-pf-ordine a.mg-vai-ordine';
+      const o = await p.$$eval(suoi, x => x.map(a => `${a.getAttribute('href')} ${a.innerText.trim()}`));
+      registro.controlla(`${dove}: l'ordine di Gamma è un collegamento`, o.length === 1 && o[0].startsWith(`${M}/ordini?ordine=601 Ordine del `) && /Ordine del 02\/11(\/2026)? · n\. ORD2026110201 ›$/.test(o[0]), o.join());
+      // Gli ordini aperti sono 11: al telefono stanno tutti nella pagina, da PC si aprono le righe una per una.
+      let tutti = (await p.$$('.mg-pf-ordine a.mg-vai-ordine')).length;
+      let evasi = (await p.$$('a[href$="ordine=603"]')).length;
+      if (dove === 'PC') {
+        const visti = new Set();
+        // Il tocco su una riga già aperta la chiude: si tocca solo se è chiusa.
+        const apriSeChiusa = async nome => { if (!await p.$(`.mg-bol-dentro[data-fornitore^="${nome}"]`)) await apriRiga(p, nome); };
+        for (const nome of await p.$$eval('tr.mg-tr-fornitore', x => x.map(r => r.dataset.fornitore))) {
+          await apriSeChiusa(nome);
+          for (const h of await p.$$eval('.mg-pf-ord a.mg-vai-ordine', x => x.map(a => a.getAttribute('href')))) visti.add(h);
+        }
+        tutti = visti.size;
+        evasi = [...visti].filter(h => h.endsWith('ordine=603')).length;
+        await apriSeChiusa('Gamma');
+      }
+      registro.controlla(`${dove}: l'ordine evaso non c'è`, evasi === 0 && tutti === 11, `${evasi} · ${tutti}`);
+      const toccato = await tocca(p, suoi);
       await p.waitForSelector('.mg-legami, .mg-ordini-pc', { timeout: 8000 }).catch(() => {});
       await p.waitForTimeout(200);
       const su = dove === 'PC' ? 'tr.mg-tr-ordine.mg-aperta' : '.mg-riga-ordine.mg-aperta';
@@ -106,12 +128,19 @@ module.exports = {
       const vie = new Set();
       for (const [vista, coda] of [['arrivato', ''], ['fornitori', ''], ['bolle', '?bolla=501'], ['ordini', '?ordine=602']]) {
         await apri(t, vista, coda);
-        for (const h of await p.$$eval('#mg-corpo a[href]', x => x.map(a => a.getAttribute('href')))) vie.add(h);
+        const raccogli = async () => { for (const h of await p.$$eval('#mg-corpo a[href]', x => x.map(a => a.getAttribute('href')))) vie.add(h); };
+        await raccogli();
+        if (dove === 'PC' && vista === 'fornitori') {
+          for (const nome of await p.$$eval('tr.mg-tr-fornitore', x => x.map(r => r.dataset.fornitore))) {
+            await apriRiga(p, nome);
+            await raccogli();
+          }
+        }
       }
       const morti = [];
       for (const h of vie) {
         const [, vista, chiave, id] = /^#\/magazzino\/MNG\/(\w+)\?(\w+)=(\d+)$/.exec(h) || [];
-        const atteso = { bolla: `.mg-aperta[data-bolla="${id}"]`, ordine: `.mg-riga-ordine.mg-aperta[data-ordine="${id}"], tr.mg-tr-ordine.mg-aperta[data-ordine="${id}"]`, fornitore: '.mg-pf-blocco[open]' }[chiave];
+        const atteso = { bolla: `.mg-aperta[data-bolla="${id}"]`, ordine: `.mg-riga-ordine.mg-aperta[data-ordine="${id}"], tr.mg-tr-ordine.mg-aperta[data-ordine="${id}"]`, fornitore: APERTO }[chiave];
         if (!vista) { morti.push(h); continue; }
         await p.evaluate(x => { location.hash = '#/home'; location.hash = x; }, h);
         if (!await p.waitForSelector(atteso, { timeout: 5000 }).then(() => true, () => false)) morti.push(h);
@@ -127,7 +156,7 @@ module.exports = {
     registro.titolo('8 Misure');
     for (const [largo, t, alto] of [[1536, F, 44], [390, L, 56], [360, T, 56]]) {
       const p = t.pagina;
-      for (const [vista, coda] of [['arrivato', ''], ['fornitori', ''], ['bolle', '?bolla=501'], ['ordini', '?ordine=602']]) {
+      for (const [vista, coda] of [['arrivato', ''], ['fornitori', largo === 1536 ? '?fornitore=43' : ''], ['bolle', '?bolla=501'], ['ordini', '?ordine=602']]) {
         await apri(t, vista, coda);
         if (vista === 'fornitori') await p.evaluate(() => document.querySelectorAll('.mg-pf-blocco, .mg-pf-bolle').forEach(d => { d.open = true; }));
         const m = await p.evaluate(minimo => {
@@ -142,7 +171,7 @@ module.exports = {
             if (w > 1 && h > 1) coperti.push(`${nome(a)} / ${nome(b)}: ${Math.round(h)}`);
           }));
           // Fra un collegamento nuovo e un altro comando, al tocco, almeno 8 px (regola del Designer, 30/12).
-          const nuovo = v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a');
+          const nuovo = v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a, .mg-pf-ord a');
           const vicini = [];
           if (minimo === 56) visti.forEach((a, i) => visti.slice(i + 1).forEach(b => {
             if (!(nuovo(a) || nuovo(b)) || a.x.contains(b.x) || b.x.contains(a.x)) return;
@@ -158,7 +187,7 @@ module.exports = {
             if (!n.data.trim() || n.parentElement.offsetParent === null) continue;
             const g = document.createRange();
             g.selectNodeContents(n);
-            testi.push({ n, suo: n.parentElement.closest('.mg-vai-fornitore, .mg-pf-ordine-testa a'), r: [...g.getClientRects()] });
+            testi.push({ n, suo: n.parentElement.closest('.mg-vai-fornitore, .mg-pf-ordine-testa a, .mg-pf-ord a'), r: [...g.getClientRects()] });
           }
           const sopra = [];
           for (const a of testi.filter(t => t.suo)) for (const b of testi) {
@@ -170,8 +199,8 @@ module.exports = {
             vicini: vicini.slice(0, 6),
             righe: [...document.querySelectorAll('.mg-riga[data-carico]')].map(r => Math.round(r.getBoundingClientRect().height)),
             largo: document.documentElement.scrollWidth > window.innerWidth + 1,
-            nuovi: visti.filter(v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a')).length,
-            piccoli: visti.filter(v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a') && (v.r.width < 44 || v.r.height < minimo)).map(nome),
+            nuovi: visti.filter(v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a, .mg-pf-ord a')).length,
+            piccoli: visti.filter(v => v.x.matches('.mg-vai-fornitore, .mg-pf-ordine-testa a, .mg-pf-ord a') && (v.r.width < 44 || v.r.height < minimo)).map(nome),
             coperti: coperti.slice(0, 4),
           };
         }, alto);
@@ -211,14 +240,14 @@ module.exports = {
       if (pc) await p.click('.mg-ordina[data-chiave="fornitore"]');
       const suo = await ordine();
       let r;
-      if (pc) r = await vaiETorna(p, '[data-carico="5"] .mg-vai-fornitore', '.mg-pf-blocco[open]');
+      if (pc) r = await vaiETorna(p, '[data-carico="5"] .mg-vai-fornitore', APERTO);
       if (pc) registro.controlla(`${dove}: «Arrivato», dal fornitore`, fermo(r) && await ordine() === suo && (!pc || /ascending/.test(suo)), JSON.stringify({ ...r, ordine: await ordine() }));
       r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro');
       registro.controlla(`${dove}: «Arrivato», dalla bolla`, fermo(r) && await ordine() === suo, JSON.stringify({ ...r, ordine: await ordine() }));
       r = await vaiETorna(p, '[data-carico="5"] a[data-apre-bolla]', '.mg-bolla-dentro .mg-sottoriga, .mg-bolla-dentro .mg-arr-articoli', async () => {
         await p.waitForSelector('.mg-vai-fornitore', { timeout: 8000 }).catch(() => {});
         await p.click('.mg-vai-fornitore');
-        await p.waitForSelector('.mg-pf-blocco[open]', { timeout: 8000 }).catch(() => {});
+        await p.waitForSelector(APERTO, { timeout: 8000 }).catch(() => {});
         await p.evaluate(() => history.back());
         await p.waitForTimeout(900);
       });
@@ -232,13 +261,16 @@ module.exports = {
 
       await apri(t, 'fornitori');
       await p.fill('#mg-pf-cerca', 'omega');
-      r = await vaiETorna(p, '.mg-pf-ordine[data-ordine="611"] a', '.mg-legami');
+      // Il nome trovato non apre la riga da sé.
+      if (pc) await apriRiga(p, 'Omega');
+      r = await vaiETorna(p, pc ? '.mg-pf-ord[data-ordine="611"] a' : '.mg-pf-ordine[data-ordine="611"] a', pc ? '.mg-ordini-pc' : '.mg-legami');
       const cercato = await p.$eval('#mg-pf-cerca', x => x.value).catch(() => '');
       registro.controlla(`${dove}: «Per fornitore» con una ricerca, dall'ordine`, fermo(r) && cercato === 'omega' && (await blocchi(p)).tutti === 1, JSON.stringify({ ...r, cercato }));
       await apri(t, 'fornitori');
-      await p.evaluate(() => { const b = document.querySelector('.mg-pf-blocco[data-fornitore^="Gamma"]'); b.open = true; b.querySelector('.mg-pf-bolle').open = true; });
+      if (pc) await apriRiga(p, 'Gamma');
+      else await p.evaluate(() => { const b = document.querySelector('.mg-pf-blocco[data-fornitore^="Gamma"]'); b.open = true; b.querySelector('.mg-pf-bolle').open = true; });
       await p.waitForTimeout(200);
-      r = await vaiETorna(p, '.mg-pf-blocco[data-fornitore^="Gamma"] a.mg-pf-bolla', '.mg-bolla-dentro');
+      r = await vaiETorna(p, pc ? '.mg-bol-dentro[data-fornitore^="Gamma"] a.mg-pf-bolla' : '.mg-pf-blocco[data-fornitore^="Gamma"] a.mg-pf-bolla', '.mg-bolla-dentro');
       registro.controlla(`${dove}: «Per fornitore», dalla bolla nel blocco aperto`, fermo(r) && (await blocchi(p)).aperti.join() === 'Gamma Idraulica srl', JSON.stringify({ ...r, ...await blocchi(p) }));
 
       await vai(t, `${M}/bolle`, '#mg-giorno');
@@ -248,7 +280,7 @@ module.exports = {
       if (pc) await p.click('.mg-ordina[data-chiave="fornitoreTesto"]');
       await p.click(pc ? 'tr[data-bolla="504"] td:first-child' : '.mg-riga-bolla[data-bolla="504"]');
       const ordineBolle = await ordine();
-      r = await vaiETorna(p, pc ? 'tr[data-bolla="504"] .mg-vai-fornitore' : '.mg-bolla-da .mg-vai-fornitore', '.mg-pf-blocco[open]');
+      r = await vaiETorna(p, pc ? 'tr[data-bolla="504"] .mg-vai-fornitore' : '.mg-bolla-da .mg-vai-fornitore', APERTO);
       const giorno = await p.$eval('#mg-giorno', x => x.value);
       registro.controlla(`${dove}: «Bolle» con «Tutte» e una bolla aperta`, fermo(r) && giorno === 'tutte' && await ordine() === ordineBolle && await aperta('.mg-aperta[data-bolla]') === '504', JSON.stringify({ ...r, giorno, ordine: await ordine(), aperta: await aperta('.mg-aperta[data-bolla]') }));
 
@@ -257,7 +289,7 @@ module.exports = {
       const scelto = pc ? 'tr.mg-tr-ordine.mg-aperta' : '.mg-riga-ordine.mg-aperta';
       await p.click(pc ? 'tr.mg-tr-ordine[data-ordine="601"] > td:nth-child(4)' : '.mg-riga-ordine[data-ordine="601"]');
       await p.waitForSelector(pc ? 'tr.mg-arr-dentro[data-dentro="601"]' : '.mg-legami');
-      r = await vaiETorna(p, pc ? 'tr.mg-tr-ordine[data-ordine="601"] .mg-vai-fornitore' : '.mg-legami a', pc ? '.mg-pf-blocco[open]' : '.mg-bolla-dentro');
+      r = await vaiETorna(p, pc ? 'tr.mg-tr-ordine[data-ordine="601"] .mg-vai-fornitore' : '.mg-legami a', pc ? APERTO : '.mg-bolla-dentro');
       registro.controlla(`${dove}: «Ordini aperti», l'ordine scelto dopo resta aperto`, fermo(r) && await aperta(scelto) === '601', JSON.stringify({ ...r, aperto: await aperta(scelto) }));
     }
 

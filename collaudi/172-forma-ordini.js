@@ -173,7 +173,7 @@ module.exports = {
     await f.click('tr.mg-tr-ordine[data-ordine="604"] > td:nth-child(4)');
     const prima = `${await ids(f)} ${await aperte(f)}`;
     await f.click('tr.mg-tr-ordine[data-ordine="604"] .mg-vai-fornitore');
-    await f.waitForSelector('.mg-pf-blocco', { timeout: 8000 });
+    await f.waitForSelector('.mg-pf-pc', { timeout: 8000 });
     await f.evaluate(() => history.back());
     await f.waitForSelector('tr.mg-tr-ordine[data-ordine="604"]', { timeout: 8000 }).catch(() => {});
     await f.waitForTimeout(700);

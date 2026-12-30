@@ -555,10 +555,10 @@ module.exports = {
     await collauda(f, '9 Magazzino, ordini aperti', { tabelle: 1, celle: 10, nome: 'MagazzinoOrdini' });
     await vai('#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
     await collauda(f, '10 Magazzino, arrivato', { tabelle: 1, celle: 10, nome: 'MagazzinoArrivato' });
-    await vai('#/magazzino/MNG/fornitori', '.mg-pf-blocco');
-    await f.evaluate(() => document.querySelectorAll('.mg-pf-blocco').forEach(d => { d.open = true; }));
+    await vai('#/magazzino/MNG/fornitori', '.mg-pf-pc');
+    await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
     await f.waitForTimeout(250);
-    await collauda(f, '11 Magazzino, per fornitore (blocchi aperti)', { tabelle: 4, celle: 30, nome: 'MagazzinoFornitori' });
+    await collauda(f, '11 Magazzino, per fornitore (una riga aperta)', { tabelle: 2, celle: 30, nome: 'MagazzinoFornitori' });
 
     // --- Persone e dispositivi ---------------------------------------------------------------
     await vai('#/gestione', '#g-senza-registrazione');

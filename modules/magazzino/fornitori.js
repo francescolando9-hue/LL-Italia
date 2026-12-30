@@ -5,7 +5,8 @@
 // blocchi, quindi sul fornitore»; «la data settimanale … ordini … così vedo
 // cosa c'ho»; «per fornitore, per materiale, per il materiale che c'è».
 //
-// Un blocco richiudibile per fornitore della commessa, in ordine di nome. Dentro:
+// Al telefono un blocco richiudibile per fornitore della commessa, in ordine di nome
+// (da PC, dal 30/12/2026, una tabella: la disegna index.js). Dentro:
 //   - materiale arrivato: i carichi raggruppati per materiale (e unità), con le
 //     quantità sommate e l'ultima data di arrivo;
 //   - ordini aperti, raggruppati per settimana di consegna prevista (da lunedì
@@ -20,7 +21,6 @@
 // chiave della foto (`IdClient`, che il giro scrive anche in `Carichi`).
 import { scappaHtml } from '../../core/impostazioni.js';
 import { pillolaStato } from './stati.js';
-import { timestampDispositivo } from '../../core/orario.js';
 
 const e = scappaHtml;
 // Gli indirizzi dentro il Magazzino, sempre per chiave: il numero di riga della bolla, dell'ordine
@@ -253,7 +253,9 @@ export function filtra(blocchi, { cerca = '', settimana = '' } = {}) {
 
 // --- Il disegno --------------------------------------------------------------------
 // Un fornitore che ha solo prestazioni: «niente di arrivato» sarebbe falso.
-const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti o lavorazioni';
+export const SOLO_PRESTAZIONI = 'Nessun materiale: solo trasporti o lavorazioni';
+export const NIENTE_ARRIVATO = 'Non risulta arrivato niente da questo fornitore.';
+export const NESSUN_ORDINE = 'Nessun ordine aperto con questo fornitore.';
 // La riga in testa al blocco: cosa c'è dentro, in breve.
 function sommario(b) {
   const parti = [];
@@ -262,23 +264,17 @@ function sommario(b) {
   const ultimo = b.materiali.reduce((u, m) => (m.ultimo > u ? m.ultimo : u), '');
   if (ultimo) parti.push(`ultimo arrivo ${dataIt(ultimo)}`);
   if (parti.length === 0 && b.soloPrestazioni) return SOLO_PRESTAZIONI;
-  return parti.join(' · ') || 'Niente di arrivato e nessun ordine aperto';
+  return parti.join(' · ') || 'Niente risulta arrivato, nessun ordine aperto';
 }
 
 // «40 con fase da confermare»: la quantità arrivata la cui fase è solo proposta dal giro.
-function fraseFaseDaConfermare(m) {
+export function fraseFaseDaConfermare(m) {
   return m.quantitaDaConfermare > 0 ? `${numero(m.quantitaDaConfermare)} con fase da confermare` : 'fase da confermare';
 }
 
-function materiali(b, pc) {
+function materiali(b) {
   if (b.soloPrestazioni) return `<p class="mg-pf-niente">${e(SOLO_PRESTAZIONI)}.</p>`;
-  if (b.materiali.length === 0) return '<p class="mg-pf-niente">Ancora niente di arrivato da questo fornitore.</p>';
-  const conferma = m => (m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : '');
-  if (pc) {
-    return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
-      <tbody>${b.materiali.map(m => `<tr data-materiale="${e(m.articolo)}"><td><b>${e(m.articolo || '—')}</b>${conferma(m)}</td>
-        <td class="mg-num mg-q">${e(numero(m.quantita))}</td><td class="mg-sec">${e(m.unita)}</td><td>${e(dataIt(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
-  }
+  if (b.materiali.length === 0) return `<p class="mg-pf-niente">${e(NIENTE_ARRIVATO)}</p>`;
   return `<div class="mg-righe">${b.materiali.map(m => `<div class="mg-riga mg-pf-riga" data-materiale="${e(m.articolo)}"><span class="mg-corpo-riga"><span class="mg-tit">${e(m.articolo || '—')}</span>
     <span class="mg-sec">ultimo arrivo ${e(dataIt(m.ultimo) || '—')}</span>${m.daConfermare ? `<span class="mg-da-confermare">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span>
     <b class="mg-q">${e(numero(m.quantita))} ${e(m.unita)}</b></div>`).join('')}</div>`;
@@ -291,27 +287,30 @@ function eccessoRiga(r) {
     ? ' <span class="mg-in-ritardo mg-eccesso">Oltre l’ordinato</span>' : '';
 }
 
-function righeOrdine(o, pc) {
+function righeOrdine(o) {
   if (o.righe.length === 0) return '<p class="mg-pf-niente">Quest\'ordine non ha righe.</p>';
-  if (pc) {
-    return `<table class="mg-tabella mg-pf-tabella"><thead><tr><th scope="col">Materiale</th><th scope="col" class="mg-num">Ordinato</th><th scope="col" class="mg-num">Arrivato</th><th scope="col" class="mg-num">Manca</th><th scope="col">Unità</th></tr></thead>
-      <tbody>${o.righe.map(r => `<tr><td>${e(r.articolo || '—')}</td><td class="mg-num">${e(numero(r.ordinata))}</td><td class="mg-num">${e(numero(r.arrivata))}${eccessoRiga(r)}</td>
-        <td class="mg-num">${r.manca > 0 ? `<b>${e(numero(r.manca))}</b>` : `<span class="mg-sec">${e(numero(r.manca))}</span>`}</td><td class="mg-sec">${e(r.unita)}</td></tr>`).join('')}</tbody></table>`;
-  }
   return o.righe.map(r => `<div class="mg-sottoriga"><span>${e(r.articolo || '—')}</span>
-    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · manca <b>${e(numero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
+    <span class="mg-sec">${e(numero(r.arrivata))} di ${e(numero(r.ordinata))} ${e(r.unita)}${r.manca > 0 ? ` · residuo <b>${e(numero(r.manca))}</b>` : ''}</span>${eccessoRiga(r)}</div>`).join('');
 }
 
-// In ritardo dal giorno dopo la consegna prevista, se manca ancora qualcosa (Designer, n. 71 e 10).
-// Se arriva tutto, la pillola sparisce. `oggi` si può passare per i collaudi.
-export function inRitardo(o, oggi = timestampDispositivo().slice(0, 10)) {
-  return /^\d{4}-\d{2}-\d{2}/.test(String(o.consegnaPrevista || ''))
-    && o.consegnaPrevista.slice(0, 10) < oggi
-    && o.righe.some(r => typeof r.manca === 'number' && r.manca > 0);
+// --- «Passata»: una regola sola per «Per fornitore» e «Ordini aperti» -----------------
+// Il giorno a Roma di un istante ISO, «AAAA-MM-GG» ('' se non è una data).
+const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function giornoDiRoma(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? GIORNO_ROMA.format(new Date(t)) : '';
+}
+export const giorno = v => giornoDiRoma(v) || String(v || '').slice(0, 10);
+// Le righe che non risultano arrivate per intero.
+export const nonArrivate = o => o.righe.filter(r => !(typeof r.manca === 'number' && r.manca <= 0));
+// Consegna prevista passata (dal giorno dopo), e qualcosa non risulta arrivato; un ordine senza
+// righe conta come non arrivato. `oggi` («AAAA-MM-GG») si può passare per i collaudi.
+export function passata(o, oggi = giornoDiRoma(new Date().toISOString())) {
+  return Boolean(o.consegnaPrevista) && giorno(o.consegnaPrevista) < oggi && (o.righe.length === 0 || nonArrivate(o).length > 0);
 }
 
-function ordini(b, pc, commessa) {
-  if (b.ordini.length === 0) return '<p class="mg-pf-niente">Nessun ordine aperto con questo fornitore.</p>';
+function ordini(b, commessa) {
+  if (b.ordini.length === 0) return `<p class="mg-pf-niente">${e(NESSUN_ORDINE)}</p>`;
   const gruppi = [];
   for (const o of b.ordini) {
     const g = gruppi[gruppi.length - 1];
@@ -321,32 +320,34 @@ function ordini(b, pc, commessa) {
   return gruppi.map(g => `<div class="mg-gruppo-testa mg-pf-settimana" data-settimana="${e(g.settimana)}">${e(etichettaSettimana(g.settimana))}</div>
     ${g.ordini.map(o => `<div class="mg-pf-ordine" data-ordine="${o.id}">
       <div class="mg-pf-ordine-testa"><a class="mg-tit mg-vai-ordine" href="${ordineHref(commessa, o)}">Ordine del ${e(dataIt(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''} ›</a>
-        <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}${inRitardo(o) ? ' <span class="mg-in-ritardo">In ritardo</span>' : ''}</span></div>
-      <div class="${pc ? 'mg-tabella-scorre' : 'mg-pf-sottorighe'}">${righeOrdine(o, pc)}</div></div>`).join('')}`).join('');
+        <span class="mg-sec">${o.consegnaPrevista ? `consegna prevista il ${e(dataIt(o.consegnaPrevista))}` : 'consegna prevista non indicata'}${passata(o) ? ' <span class="mg-in-ritardo">Passata</span>' : ''}</span></div>
+      <div class="mg-pf-sottorighe">${righeOrdine(o)}</div></div>`).join('')}`).join('');
 }
 
+// Perché la bolla di un blocco non si apre ('' se non c'è una chiave: nessuna foto è stata
+// cercata, resta il numero, come in «Arrivato»).
+export const percheNonSiApre = (x, troncate) => (!x.conChiave ? '' : x.senzaFoto ? FRASI_SENZA_COLLEGAMENTO.senzaFoto
+  : troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
+
 function bolle(b, commessa, troncate) {
-  // Senza chiave nessuna foto è stata cercata: resta il numero, come in «Arrivato».
-  const perche = x => (!x.conChiave ? '' : x.senzaFoto ? FRASI_SENZA_COLLEGAMENTO.senzaFoto
-    : troncate ? FRASI_SENZA_COLLEGAMENTO.nonLetta : FRASI_SENZA_COLLEGAMENTO.nonTrovata);
   if (b.bolle.length === 0) return '';
   return `<details class="mg-pf-bolle"><summary class="mg-pf-sommario-bolle"><span>${e(plurale(b.bolle.length, 'bolla', 'bolle'))}</span><span class="mg-va" aria-hidden="true">›</span></summary>
     <div class="mg-righe">${b.bolle.map(x => {
       const titolo = `${x.numero ? `Bolla ${e(numeroDi(x.numero))}` : 'Bolla senza numero'}${x.arrivato ? ` · ${e(dataIt(x.arrivato))}` : ''}`;
-      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">${e(perche(x))}</span></span></div>`;
+      if (!x.bolla) return `<div class="mg-riga mg-pf-bolla"><span class="mg-corpo-riga"><span>${titolo}</span><span class="mg-sec">${e(percheNonSiApre(x, troncate))}</span></span></div>`;
       return `<a class="mg-riga mg-pf-bolla" href="${bollaHref(commessa, x.bolla)}" data-bolla="${x.bolla.id}">
         <span class="mg-corpo-riga"><span>${titolo}</span>${x.bolla.stato ? `<span class="mg-sotto-pill">${pillolaStato(x.bolla.stato)}</span>` : ''}</span><span class="mg-va" aria-hidden="true">›</span></a>`;
     }).join('')}</div></details>`;
 }
 
-// I blocchi, ognuno un <details>: `aperti` è l'insieme dei nomi aperti.
-export function disegnaBlocchi(blocchi, { pc, commessa, aperti, tuttiAperti = false, bolleTroncate = false }) {
+// I blocchi del telefono, ognuno un <details>: `aperti` è l'insieme dei nomi aperti.
+export function disegnaBlocchi(blocchi, { commessa, aperti, tuttiAperti = false, bolleTroncate = false }) {
   return blocchi.map(b => `<details class="mg-scheda mg-pf-blocco" data-fornitore="${e(b.nome)}"${tuttiAperti || aperti.has(b.nome) ? ' open' : ''}>
     <summary class="mg-pf-testa"><span class="mg-corpo-riga"><span class="mg-tit${b.senzaNome ? ' mg-sec' : ''}">${e(b.nome)}</span><span class="mg-sec">${e(sommario(b))}</span></span>
       <span class="mg-va mg-va-apri mg-pf-freccia" aria-hidden="true">›</span></summary>
     <div class="mg-pf-dentro">
-      <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b, pc)}</section>
-      <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, pc, commessa)}</section>
+      <section class="mg-pf-parte" aria-label="Materiale arrivato da ${e(b.nome)}"><h3 class="mg-pf-titolo">Materiale arrivato</h3>${materiali(b)}</section>
+      <section class="mg-pf-parte" aria-label="Ordini aperti con ${e(b.nome)}"><h3 class="mg-pf-titolo">Ordini aperti</h3>${ordini(b, commessa)}</section>
     </div>
     ${bolle(b, commessa, bolleTroncate)}
   </details>`).join('');

@@ -234,7 +234,7 @@ module.exports = {
     await f.click('tr[data-bolla="3"] > td:nth-child(4)');
     const prima = { ids: (await ids(f)).join(), aperte: (await aperte(f)).join() };
     await f.click('tr[data-bolla="3"] .mg-vai-fornitore');
-    await f.waitForSelector('.mg-pf-blocco', { timeout: 8000 });
+    await f.waitForSelector('.mg-pf-pc', { timeout: 8000 });
     await f.evaluate(() => history.back());
     await f.waitForSelector('tr[data-bolla="3"]', { timeout: 8000 }).catch(() => {});
     await f.waitForTimeout(700);

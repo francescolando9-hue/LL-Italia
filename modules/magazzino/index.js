@@ -33,7 +33,10 @@ import { pillolaStato, parolaStato } from './stati.js';
 import {
   raggruppa, filtra, settimaneDi, etichettaSettimana, disegnaBlocchi, legami, chiaveTesto, SENZA_SETTIMANA,
   eMateriale, senzaFoto, fotoDelleBolle, FRASI_SENZA_COLLEGAMENTO, numeroDi, bollaHref, ordineHref, fornitoreHtml,
+  giornoDiRoma, giorno, nonArrivate, passata, percheNonSiApre, fraseFaseDaConfermare, SOLO_PRESTAZIONI, NIENTE_ARRIVATO, NESSUN_ORDINE,
 } from './fornitori.js';
+
+export { giornoDiRoma };
 
 const ROTTA = '#/magazzino';
 // «Per fornitore» per prima: è quella con cui si apre il cantiere (consegna
@@ -64,12 +67,6 @@ function assicuraStile() {
 // --- Piccoli aiuti --------------------------------------------------------------
 const e = scappaHtml;
 export const dataIt = iso => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
-// Il giorno a Roma di un istante ISO, «AAAA-MM-GG» ('' se non è una data).
-const GIORNO_ROMA = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
-export function giornoDiRoma(iso) {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? GIORNO_ROMA.format(new Date(t)) : '';
-}
 // Il mese di adesso a Roma (0–11), come lo conta il server per «bolle a <mese>».
 const meseDiRoma = () => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', month: 'numeric' }).format(new Date())) - 1;
 // La forma delle commesse che la funzione accetta (COMMESSA in
@@ -240,7 +237,11 @@ function vista(el, sotto, parametri) {
     try {
       if (quale === 'fornitori') {
         // Le tre azioni di sempre, insieme: i blocchi si fanno qui.
-        const [o, a, b] = await Promise.all(['ordini', 'arrivato', 'bolle'].map(az => chiama(az, { commessa: cod })));
+        // Da PC, se non si leggono le sole bolle la pagina si apre lo stesso e lo dice.
+        const [o, a, b] = await Promise.all(['ordini', 'arrivato', 'bolle'].map(az => {
+          const lettura = chiama(az, { commessa: cod });
+          return pc && az === 'bolle' ? lettura.catch(() => null) : lettura;
+        }));
         if (!ancora()) return;
         disegnaFornitori(corpo, { ordini: o, arrivato: a, bolle: b }, pc, cod, parametri, ritorno);
         ritorno.riporta();
@@ -777,7 +778,8 @@ export const FRASI_FORNITORI = {
   senzaData: 'Senza data',
 };
 function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
-  const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: risposte.bolle.bolle || [] });
+  // Da PC le bolle possono mancare (lettura fallita): `risposte.bolle` è null.
+  const blocchi = raggruppa({ ordini: risposte.ordini.ordini || [], carichi: risposte.arrivato.carichi || [], bolle: (risposte.bolle && risposte.bolle.bolle) || [] });
   if (blocchi.length === 0) {
     corpo.innerHTML = vuotoNeutro(FRASI_FORNITORI.vuoto);
     return;
@@ -789,24 +791,31 @@ function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
   const prima = ritorno.vista;
   const stato = { cerca: '', settimana: '', aperti: new Set(suo ? [suo.nome] : []) };
   if (prima) Object.assign(stato, { cerca: prima.cerca, settimana: settimane.includes(prima.settimana) ? prima.settimana : '', aperti: new Set(prima.aperti) });
-  const letti = Object.values(risposte).map(r => r.letto).filter(Boolean).sort();
+  const lette = Object.values(risposte).filter(Boolean);
+  const letti = lette.map(r => r.letto).filter(Boolean).sort();
   const ora = oraIt(letti[0]);
-  const troncato = Object.values(risposte).some(r => r.troncato);
+  const troncato = lette.some(r => r.troncato);
+  // Da PC il filtro c'è solo se almeno un ordine aperto ha la data di consegna.
+  const conFiltro = pc ? settimane.some(s => s !== SENZA_SETTIMANA) : settimane.length > 0;
   corpo.innerHTML = `<div class="mg-pf-filtri">
       <label class="mg-filtro mg-pf-cerca"><span class="mg-k">Cerca</span>
         <input type="search" id="mg-pf-cerca" placeholder="Fornitore o materiale" aria-label="Cerca fornitore o materiale" autocomplete="off" enterkeyhint="search"></label>
-      ${settimane.length ? `<label class="mg-filtro mg-pf-settimane"><span class="mg-k">${e(FRASI_FORNITORI.filtro)}</span>
+      ${conFiltro ? `<label class="mg-filtro mg-pf-settimane"><span class="mg-k">${e(FRASI_FORNITORI.filtro)}</span>
         <select id="mg-pf-settimana" aria-label="Settimana di consegna degli ordini"><option value="">Tutte le settimane</option>
           ${settimane.map(s => `<option value="${e(s)}">${e(s === SENZA_SETTIMANA ? FRASI_FORNITORI.senzaData : etichettaSettimana(s))}</option>`).join('')}</select></label>` : ''}
     </div>
     <div id="mg-pf-blocchi" class="mg-pf-blocchi"></div>
     <div class="mg-piede mg-pf-piede">${ora ? `Elenco aggiornato alle ${ora}` : ''}${troncato ? ` · ${e(FRASI_FORNITORI.parziale)}` : ''}</div>`;
   const posto = corpo.querySelector('#mg-pf-blocchi');
+  if (pc) {
+    tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settimana: conFiltro ? stato.settimana : '', bolleLette: Boolean(risposte.bolle), bolleTroncate: Boolean(risposte.bolle && risposte.bolle.troncato), ritorno });
+    return;
+  }
   const disegna = () => {
     const visti = filtra(blocchi, stato);
     const filtrato = Boolean(stato.cerca.trim() || stato.settimana);
     posto.innerHTML = visti.length
-      ? disegnaBlocchi(visti, { pc, commessa, aperti: stato.aperti, tuttiAperti: filtrato, bolleTroncate: Boolean(risposte.bolle.troncato) })
+      ? disegnaBlocchi(visti, { commessa, aperti: stato.aperti, tuttiAperti: filtrato, bolleTroncate: Boolean(risposte.bolle.troncato) })
       : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
     posto.querySelectorAll('.mg-pf-blocco').forEach(d => d.addEventListener('toggle', () => {
       if (filtrato) return;
@@ -825,6 +834,173 @@ function disegnaFornitori(corpo, risposte, pc, commessa, parametri, ritorno) {
   if (prima) posto.querySelectorAll('.mg-pf-bolle').forEach(d => { d.open = prima.bolle.includes(d.closest('.mg-pf-blocco').dataset.fornitore); });
   ritorno.stato = () => ({ cerca: stato.cerca, settimana: stato.settimana, aperti: [...stato.aperti], bolle: bolleAperte() });
   if (suo && !prima) inVista(() => posto.querySelector('.mg-pf-blocco[open]'), 'start');
+}
+
+// --- Per fornitore da PC (30/12/2026): «con quali fornitori lavora questo cantiere, e che cosa
+// c'è con ciascuno?». Una riga per fornitore, una sola aperta alla volta: ordini aperti, ultime
+// bolle, materiali (prima ciò che è corto: i materiali possono essere decine).
+export const FRASI_FORNITORI_PC = {
+  materiale: 'Materiale arrivato',
+  ordini: 'Ordini aperti',
+  passate: n => `${n} ${n === 1 ? 'passata' : 'passate'}`,
+  consegna: quando => `consegna prevista ${quando}`,
+  senzaConsegna: 'consegna prevista non indicata',
+};
+
+function tabellaFornitori(corpo, posto, blocchi, { commessa, suo, prima, settimana, bolleLette, bolleTroncate, ritorno }) {
+  const oggi = giornoDiRoma(new Date().toISOString());
+  const campo = corpo.querySelector('#mg-pf-cerca');
+  const sel = corpo.querySelector('#mg-pf-settimana');
+  const stato = { cerca: '', settimana: '' };
+  const ordine = { chiave: 'fornitore', verso: 'su' };
+  // `aperto` è la riga scelta da chi guarda; `trovato` quella aperta dalla ricerca di un
+  // materiale, che vale finché si cerca.
+  let aperto = suo ? suo.nome : '';
+  let trovato = null;
+  if (prima) {
+    Object.assign(stato, { cerca: prima.cerca || '', settimana });
+    Object.assign(ordine, prima.ordine);
+    aperto = prima.aperto || '';
+  }
+  campo.value = stato.cerca;
+  if (sel) sel.value = stato.settimana;
+  const inVistaAperto = () => (trovato === null ? aperto : trovato);
+  ritorno.stato = () => ({ cerca: stato.cerca, settimana: stato.settimana, aperto: inVistaAperto(), ordine: { ...ordine } });
+
+  const interi = new Map(blocchi.map(b => [b.nome, b]));
+  const ultimoDi = b => b.materiali.reduce((u, m) => ((m.ultimo || '') > u ? m.ultimo : u), '');
+  const cercato = () => chiaveTesto(stato.cerca);
+  // `blocchi` arriva già in ordine di nome, chi non ha il nome in fondo.
+  const ordinati = viste => {
+    if (ordine.chiave === 'fornitore') {
+      if (ordine.verso !== 'giu') return viste;
+      return viste.filter(b => !b.senzaNome).reverse().concat(viste.filter(b => b.senzaNome));
+    }
+    const segno = ordine.verso === 'giu' ? -1 : 1;
+    // Chi non ha un arrivo sta in fondo, nei due versi.
+    return [...viste].sort((a, b) => {
+      const x = ultimoDi(a); const y = ultimoDi(b);
+      if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+      return segno * x.localeCompare(y);
+    });
+  };
+
+  // «GG/MM»; l'anno si scrive solo se non è quello di adesso.
+  const corta = v => {
+    const g = v ? giorno(v) : '';
+    if (!g) return '';
+    return g.slice(0, 4) === oggi.slice(0, 4) ? `${g.slice(8, 10)}/${g.slice(5, 7)}` : dataIt(g);
+  };
+  const zero = '<span class="mg-sec">—</span>';
+  const titolo = t => `<p class="mg-bol-titolo">${e(t)}</p>`;
+  const frase = t => `<p class="mg-sec mg-bol-riga">${e(t)}</p>`;
+
+  const ordiniDentro = b => {
+    if (!b.ordini.length) return frase(NESSUN_ORDINE);
+    const recenti = [...b.ordini].sort((x, y) => giorno(y.data).localeCompare(giorno(x.data)) || y.id - x.id);
+    return recenti.map(o => `<div class="mg-pf-ord" data-ordine="${o.id}"><a class="mg-vai-ordine mg-link-cella" href="${ordineHref(commessa, o)}">Ordine del ${e(corta(o.data) || '—')}${o.numero ? ` · n. ${e(o.numero)}` : ''} ›</a>
+      <span class="mg-sec">${e(o.consegnaPrevista ? FRASI_FORNITORI_PC.consegna(corta(o.consegnaPrevista)) : FRASI_FORNITORI_PC.senzaConsegna)}</span>${passata(o, oggi) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</div>`).join('');
+  };
+  const nomeBolla = x => {
+    if (!x.numero && x.bolla) return FRASI_LEGAMI.vaiBolla(x.bolla);
+    const che = x.numero ? FRASI_BOLLE.numeri([x.numero]) : 'senza numero';
+    return x.arrivato ? FRASI_ORDINI.numeroBolla(che, corta(x.arrivato)) : `Bolla ${che}`;
+  };
+  const bolleDentro = bolle => {
+    if (!bolleLette) return frase(FRASI_ORDINI.bolleNonLette);
+    if (!bolle.length) return frase(FRASI_ORDINI.nessunaBollaSenzaData);
+    const altre = bolle.length - BOLLE_IN_VISTA;
+    return `${titolo(FRASI_ORDINI.bolleSenzaData)}<div class="mg-bol-vie">${bolle.slice(0, BOLLE_IN_VISTA).map(x => {
+      if (x.bolla) return `<a class="mg-pf-bolla mg-vai-bolla mg-link-cella" href="${bollaHref(commessa, x.bolla)}" data-bolla="${x.bolla.id}">${e(nomeBolla(x))} ›</a>`;
+      const perche = percheNonSiApre(x, bolleTroncate);
+      return `<span class="mg-pf-bolla">${e(nomeBolla(x))}${perche ? ` <span class="mg-sec">${e(perche)}</span>` : ''}</span>`;
+    }).join('')}${altre > 0 ? `<span class="mg-sec mg-ord-altre">${e(FRASI_ORDINI.altreBolle(altre))}</span>` : ''}</div>`;
+  };
+  const materialiDentro = (b, perMateriale) => {
+    if (b.soloPrestazioni) return frase(`${SOLO_PRESTAZIONI}.`);
+    // Con una ricerca il blocco può avere solo l'ordine col materiale cercato: non è «niente arrivato».
+    if (!b.materiali.length) return interi.get(b.nome).materiali.length ? '' : frase(NIENTE_ARRIVATO);
+    // Dal più recente; a parità di giorno per nome (l'ordine in cui arrivano).
+    const recenti = [...b.materiali].sort((x, y) => (y.ultimo || '').localeCompare(x.ultimo || ''));
+    return `${titolo(FRASI_FORNITORI_PC.materiale)}<table class="mg-arr-articoli mg-pf-materiali">
+      <colgroup><col><col class="mg-pf-c-q"><col class="mg-pf-c-u"><col class="mg-pf-c-d"></colgroup>
+      <thead><tr><th scope="col">Materiale</th><th scope="col">Quantità</th><th scope="col">Unità</th><th scope="col">Ultimo arrivo</th></tr></thead>
+      <tbody>${recenti.map(m => `<tr data-materiale="${e(m.articolo)}"><td><span class="mg-arr-cosa"><span class="mg-arr-nome${perMateriale && chiaveTesto(m.articolo).includes(cercato()) ? ' mg-trovato' : ''}" title="${e(m.articolo)}">${e(m.articolo || '—')}</span>${m.daConfermare
+        ? `<span class="mg-da-confermare mg-arr-altri">${e(fraseFaseDaConfermare(m))}</span>` : ''}</span></td>
+        <td>${e(quantita(m.quantita))}</td><td class="mg-sec">${vuoto(m.unita)}</td><td>${e(corta(m.ultimo) || '—')}</td></tr>`).join('')}</tbody></table>`;
+  };
+
+  const riga = (b, i) => {
+    const su = b.nome === inVistaAperto();
+    const passate = b.ordini.filter(o => passata(o, oggi)).length;
+    const bolle = interi.get(b.nome).bolle;
+    const perMateriale = Boolean(cercato()) && !chiaveTesto(b.nome).includes(cercato());
+    const id = `mg-pf-dentro-${i}`;
+    return `<tr data-fornitore="${e(b.nome)}" class="mg-arr-riga mg-tr-fornitore${su ? ' mg-aperta' : ''}">
+    <td><span class="mg-bol-testo mg-pf-nome${b.senzaNome ? ' mg-non-letto' : ''}" title="${e(b.nome)}">${e(senzaForma(b.nome) || b.nome)}</span></td>
+    <td>${b.materiali.length || zero}</td><td class="mg-bol-quando">${corta(ultimoDi(b)) ? e(corta(ultimoDi(b))) : zero}</td>
+    <td class="mg-ord-consegna"><span class="mg-ord-data">${b.ordini.length || zero}${passate ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_FORNITORI_PC.passate(passate))}</span>` : ''}</span></td>
+    <td>${bolle.length || zero}</td>
+    <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="${id}"` : ''} aria-label="${e(`Dettaglio di ${b.nome}`)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su
+      ? `<tr class="mg-tr-dentro mg-arr-dentro" id="${id}"><td colspan="6"><div class="mg-bol-dentro" data-fornitore="${e(b.nome)}">
+      <section class="mg-pf-sez-ordini" aria-label="Ordini aperti con ${e(b.nome)}">${titolo(FRASI_FORNITORI_PC.ordini)}${ordiniDentro(b)}</section>
+      <section class="mg-pf-sez-bolle" aria-label="Bolle di ${e(b.nome)}">${bolleDentro(bolle)}</section>
+      <section class="mg-pf-sez-materiali" aria-label="Materiale arrivato da ${e(b.nome)}">${materialiDentro(b, perMateriale)}</section></div></td></tr>` : ''}`;
+  };
+  const colonne = [
+    { chiave: 'fornitore', titolo: 'Fornitore', ordina: true },
+    { chiave: 'materiali', titolo: 'Materiali arrivati' },
+    { chiave: 'ultimo', titolo: 'Ultimo arrivo', ordina: true },
+    { chiave: 'ordini', titolo: 'Ordini aperti' },
+    { chiave: 'bolle', titolo: 'Bolle' },
+  ];
+  const disegna = () => {
+    const viste = ordinati(filtra(blocchi, stato));
+    posto.innerHTML = viste.length
+      ? `<section class="mg-scheda"><div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi mg-bolle-pc mg-pf-pc">
+      <colgroup><col><col class="mg-pf-c-materiali"><col class="mg-pf-c-ultimo"><col class="mg-pf-c-ordini"><col class="mg-pf-c-bolle"><col class="mg-c-apri"></colgroup>
+      <thead><tr>${colonne.map(c => testaColonna(c, ordine)).join('')}<th class="mg-arr-apri" aria-hidden="true"></th></tr></thead>
+      <tbody>${viste.map(riga).join('')}</tbody></table></div></section>`
+      : `<p class="mg-pf-niente mg-pf-nessuno">${e(FRASI_FORNITORI.nessuno(stato.cerca.trim()))}</p>`;
+  };
+  // Il materiale cercato apre la riga: la prima trovata non per il nome del fornitore.
+  const apriTrovato = () => {
+    const q = cercato();
+    const b = q ? ordinati(filtra(blocchi, stato)).find(x => !chiaveTesto(x.nome).includes(q)) : null;
+    trovato = b ? b.nome : null;
+  };
+  posto.addEventListener('click', ev => {
+    const colonna = ev.target.closest('.mg-ordina');
+    if (colonna) {
+      const k = colonna.dataset.chiave;
+      if (ordine.chiave === k) ordine.verso = ordine.verso === 'giu' ? 'su' : 'giu';
+      else Object.assign(ordine, { chiave: k, verso: 'su' });
+      disegna();
+      posto.querySelector(`.mg-ordina[data-chiave="${k}"]`)?.focus();
+      return;
+    }
+    // Tutta la riga è il comando; la freccia è il suo comando da tastiera.
+    if (ev.target.closest('a, .mg-tr-dentro')) return;
+    const r = ev.target.closest('tr.mg-tr-fornitore');
+    if (!r) return;
+    const nome = r.dataset.fornitore;
+    aperto = inVistaAperto() === nome ? '' : nome;
+    trovato = null;
+    disegna();
+    if (!ev.detail) [...posto.querySelectorAll('tr.mg-tr-fornitore')].find(x => x.dataset.fornitore === nome)?.querySelector('.mg-apri')?.focus({ preventScroll: true });
+  });
+  campo.addEventListener('input', () => {
+    stato.cerca = campo.value;
+    apriTrovato();
+    disegna();
+  });
+  if (sel) sel.addEventListener('change', () => {
+    stato.settimana = sel.value;
+    if (trovato !== null) apriTrovato();
+    disegna();
+  });
+  disegna();
+  if (suo && !prima) inVista(() => posto.querySelector('tr.mg-tr-fornitore.mg-aperta'), 'start');
 }
 
 function vuotoNeutro(frase) {
@@ -883,9 +1059,6 @@ export const FRASI_ORDINI = {
   senzaRighe: 'Quest\'ordine non ha righe.',
 };
 const BOLLE_IN_VISTA = 5;
-const giorno = v => giornoDiRoma(v) || String(v || '').slice(0, 10);
-// Le righe che non risultano arrivate per intero.
-const nonArrivate = o => o.righe.filter(r => !(typeof r.manca === 'number' && r.manca <= 0));
 
 function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
   const ordini = dati.ordini || [];
@@ -915,8 +1088,6 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
   const contiene = v => piana(v).includes(cercato);
   const trovato = r => Boolean(cercato) && contiene(r.articolo);
   const passa = o => !cercato || contiene(o.fornitore) || contiene(o.numero) || o.righe.some(r => contiene(r.articolo));
-  // Consegna prevista passata, e qualcosa non risulta arrivato.
-  const passata = o => Boolean(o.consegnaPrevista) && giorno(o.consegnaPrevista) < oggi && (o.righe.length === 0 || nonArrivate(o).length > 0);
   // Dal più recente; a parità di data l'ultimo registrato. È anche l'ordine delle parità.
   const recenti = [...ordini].sort((a, b) => giorno(b.data).localeCompare(giorno(a.data)) || b.id - a.id);
   const valore = { fornitore: o => senzaForma(o.fornitore), consegnaPrevista: o => (o.consegnaPrevista ? giorno(o.consegnaPrevista) : '') };
@@ -988,7 +1159,7 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
     <td class="mg-bol-quando">${data(o.data)}</td><td>${o.fornitore
       ? `<span class="mg-bol-fornitori" title="${e(o.fornitore)}">${fornitoreHtml(commessa, senzaForma(o.fornitore), o.idFornitore)}</span>`
       : '<span class="mg-non-letto mg-bol-testo">Fornitore non indicato</span>'}</td><td>${testo(o.numero)}</td><td>${cosa(o)}</td>
-    <td class="mg-ord-consegna"><span class="mg-ord-data">${data(o.consegnaPrevista)}${passata(o) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</span></td>
+    <td class="mg-ord-consegna"><span class="mg-ord-data">${data(o.consegnaPrevista)}${passata(o, oggi) ? `<span class="mg-in-ritardo mg-passata">${e(FRASI_ORDINI.passata)}</span>` : ''}</span></td>
     <td class="mg-arr-apri"><button type="button" class="mg-apri" aria-expanded="${su}"${su ? ` aria-controls="mg-ord-dentro-${o.id}"` : ''} aria-label="${e(nome)}"><span class="mg-va mg-va-apri" aria-hidden="true">›</span></button></td></tr>${su ? dentro(o) : ''}`;
   };
   const colonne = [
@@ -1000,7 +1171,7 @@ function disegnaOrdiniPc(corpo, dati, parametri, ritorno) {
   ];
   const disegna = () => {
     const viste = ordini.filter(passa);
-    corpo.querySelector('#mg-ord-conto').textContent = FRASI_ORDINI.conto(viste.length, ordini.length, Boolean(cercato), viste.filter(passata).length);
+    corpo.querySelector('#mg-ord-conto').textContent = FRASI_ORDINI.conto(viste.length, ordini.length, Boolean(cercato), viste.filter(o => passata(o, oggi)).length);
     posto.innerHTML = `<section class="mg-scheda">${viste.length
       ? `<div class="mg-tabella-scorre"><table class="mg-tabella mg-arrivi mg-bolle-pc mg-ordini-pc">
       <colgroup><col class="mg-o-quando"><col class="mg-b-fornitore"><col class="mg-b-bolla"><col><col class="mg-o-consegna"><col class="mg-c-apri"></colgroup>

@@ -232,7 +232,6 @@ td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
 .mg-pf-ordine + .mg-pf-ordine { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-ordine-testa { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
 .mg-pf-sottorighe .mg-sottoriga { flex-wrap: wrap; }
-.mg-pf-tabella { font-size: 16px; }
 .mg-pf-bolle { border-top: 1px solid var(--app-divisorio); }
 .mg-pf-sommario-bolle { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 16px; font-size: 15px; font-weight: 600; color: var(--app-testo-2); cursor: pointer; list-style: none; }
 .mg-pf-sommario-bolle::-webkit-details-marker { display: none; }
@@ -244,7 +243,7 @@ td > .mg-num-bolla { justify-content: center; margin: -10px 0; }
    segmenti; «Fornitore non ancora letto» in app-testo-2; da PC la riga si apre al
    clic e sotto mostra gli articoli; «Apri la foto» nella bolla aperta. */
 .mg-non-letto { color: var(--app-testo-2); }
-.mg-tr-bolla, .mg-tr-ordine { cursor: pointer; }
+.mg-tr-bolla, .mg-tr-ordine, .mg-tr-fornitore { cursor: pointer; }
 .mg-tr-bolla:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-tabella tr.mg-aperta td { background: var(--app-tenue); }
 .mg-tabella tr.mg-aperta td:first-child { box-shadow: inset 4px 0 0 var(--app-bordo-azione); }
@@ -300,7 +299,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-apri[aria-expanded="true"] .mg-va-apri { transform: rotate(90deg); }
 .mg-apri:focus-visible { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
 .mg-arrivi tr.mg-arr-riga:has(.mg-apri:focus-visible) { outline: 2px solid var(--app-bordo-azione); outline-offset: -2px; }
-.mg-arrivi tr:is(.mg-tr-bolla, .mg-tr-ordine):hover > td { background: var(--app-tenue); }
+.mg-arrivi tr:is(.mg-tr-bolla, .mg-tr-ordine, .mg-tr-fornitore):hover > td { background: var(--app-tenue); }
 .mg-tabella tr.mg-arr-dentro > td { background: var(--app-tenue); box-shadow: inset 4px 0 0 var(--app-bordo-azione); padding: 4px 20px 12px; }
 .mg-arr-articoli { width: 100%; max-width: 880px; margin: 0 auto; border-collapse: collapse; font-size: 15px; }
 .mg-tabella .mg-arr-articoli th { height: 32px; font-size: 14px; background: none; }
@@ -354,6 +353,19 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-ord-data { display: flex; align-items: center; justify-content: center; }
 .mg-arr-cosa > .mg-in-ritardo { flex: none; align-self: center; margin-left: 0; }
 .mg-ord-altre { align-self: center; }
+/* «Per fornitore» da PC (30/12/2026): la stessa tabella, una riga per fornitore. */
+.mg-pf-c-materiali { width: 168px; }
+.mg-pf-c-ultimo { width: 160px; }
+.mg-pf-c-ordini { width: 208px; }
+.mg-pf-c-bolle { width: 96px; }
+.mg-pf-ord { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 16px; }
+.mg-pf-ord > .mg-in-ritardo { margin-left: 0; }
+.mg-bol-vie .mg-pf-bolla { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.mg-pf-materiali { table-layout: fixed; }
+.mg-pf-materiali .mg-arr-cosa .mg-da-confermare { margin: 0; }
+.mg-pf-c-q { width: 112px; }
+.mg-pf-c-u { width: 88px; }
+.mg-pf-c-d { width: 136px; }
 @media (any-pointer: coarse) {
-  .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
+  .mg-bol-altri, .mg-bol-dentro .mg-link-cella, .mg-bol-vie .mg-pf-bolla, .mg-bol-dentro .mg-foto-riga .btn { min-height: 56px; }
 }
