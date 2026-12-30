@@ -86,6 +86,8 @@ module.exports = {
     let dette = await perse(20000);
     registro.controlla('passati i 15 secondi l\'elenco dice quale non è partita', uguali(dette, [persaIn(D9)]), dette.join(' / '));
     await a.click('.dec-persa a').catch(() => {});
+    // L'indirizzo cambia prima del disegno: senza aspettare la scheda si legge ancora la frase dell'elenco.
+    await a.waitForSelector('#dec-opzioni', { timeout: 8000 }).catch(() => {});
     dette = await perse();
     registro.controlla('«Apri» porta alla scheda, che lo dice', /scheda\?id=9$/.test(a.url()) && uguali(dette, [IN_SCHEDA]), `${a.url()} ${dette.join(' / ')}`);
     registro.controlla('nessuna chiamata senza tocco', chiamate() === 0 && b.scritture() === 0, conti());
