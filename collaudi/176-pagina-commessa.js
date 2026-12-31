@@ -14,9 +14,12 @@
 //   6  il codice nello Stato fatture porta alla pagina con due moduli, al filtro con uno; «Indietro» porta alla Home;
 //   7  una risposta in ritardo non disegna sulla pagina dopo;
 //   8  a 360, 390, 1024, 1536 e 1920, chiaro e scuro: niente di lato, contrasti ≥ 4,5, testi ≥ 14 px, comandi alti almeno
-//      56 al telefono; una colonna al telefono, due da PC, le foto due e quattro; nessun errore in console.
+//      56 al telefono; una colonna al telefono, due da PC, le foto due e quattro; nessun errore in console;
+//   9  (0.85.0) una riga che non si apre dice perché, anche se le bolle non si leggono; SAL pronti e non partiti: la frase,
+//      e il titolo porta a «Da fare»; il titolo del cantiere in Segnalazioni e il nome in Foto aprono la pagina a chi ha
+//      due moduli, agli altri restano testo; un ordine in 4 linee al più al telefono, nessun «·» in fondo, pillole sotto il titolo.
 const { creaBancoCommessa, pc, telefono, detto } = require('./banco-commessa');
-const { SCANSIONE_TESTI } = require('./scansioni');
+const { SCANSIONE_TESTI, SCANSIONE_RIGHE } = require('./scansioni');
 
 const piano = t => String(t || '').replace(/[\s\u00a0]+/g, ' ').trim();
 const PAGINA = '#/commessa/SNZ2.2';
@@ -44,10 +47,12 @@ module.exports = {
       href: b.querySelector('.pu-capo').getAttribute('href') || '',
       righe: [...b.querySelectorAll('.pu-riga, .pu-scatto')].map(r => ({ testo: r.innerText, href: r.getAttribute('href') || '', scheda: r.getAttribute('target') || '' })),
       coda: (b.querySelector('.pu-altri, .pu-vuoto, .pu-errore span') || { innerText: '' }).innerText,
+      nota: (b.querySelector('.pu-nota') || { innerText: '' }).innerText,
       errore: Boolean(b.querySelector('.pu-errore')),
     })))).map(b => ({ ...b, titolo: piano(b.titolo), coda: piano(b.coda), righe: b.righe.map(r => ({ ...r, testo: piano(r.testo) })) }));
     const breve = b => `${b.parte} | ${b.titolo} | ${b.righe.length} | ${b.coda}`;
     const hash = p => p.evaluate(() => location.hash);
+    const dove = hash;
 
     const P = await dispositivo('tutto', pc(1536));
     const p = P.pagina;
@@ -56,17 +61,17 @@ module.exports = {
     await vai(P, PAGINA, PRONTA);
     const uno = await leggi(p);
     registro.controlla('riquadri, conteggi e code', JSON.stringify(uno.map(breve)) === JSON.stringify([
-      'Aperto | Segnalazioni aperte · 5 › | 3 | e altre 2', 'Aperto | Ordini aperti · 5 › | 3 | e altri 2', 'Aperto | Bolle da registrare · 4 › | 3 | e un\'altra', 'Aperto | Fatture da pagare › | 3 | e altre',
+      'Aperto | Segnalazioni aperte · 5 › | 3 | e altre 2', 'Aperto | Ordini aperti · 5 › | 3 | e altri 2, senza consegna prevista', 'Aperto | Bolle da registrare · 4 › | 3 | e un\'altra', 'Aperto | Fatture da pagare › | 3 | e altre',
       'Di recente | Arrivato › | 3 | e altre', 'Di recente | SAL emessi › | 3 | e altri', 'Di recente | Ultime foto › | 4 | ',
     ]), JSON.stringify(uno.map(breve)));
     const [segnalazioni, ordini, bolle, fatture, arrivi, sal, foto] = uno;
     registro.controlla('titolo della pagina', piano(await p.$eval('h1', x => x.innerText)) === 'SNZ2.2 - Settimo Torinese', await p.$eval('h1', x => x.innerText));
     registro.controlla('segnalazioni: la più ferma per prima, «tocca a te»', /ferma da 12 giorni/.test(segnalazioni.righe[0].testo) && /Presa da spostare.*ferma da 4 giorni.*tocca a te/.test(segnalazioni.righe[2].testo), JSON.stringify(segnalazioni.righe));
-    registro.controlla('ordini: i passati per primi, col fornitore', ordini.righe.map(r => /Passata/.test(r.testo)).join() === 'true,true,false' && ordini.righe[0].testo.includes(`Alfa Laterizi srl · consegna prevista ${detto(12)}`), JSON.stringify(ordini.righe));
+    registro.controlla('ordini: i passati per primi, col fornitore', ordini.righe.map(r => /Passata/.test(r.testo)).join() === 'true,true,false' && ordini.righe[0].testo.includes(`Alfa Laterizi srl · consegna ${detto(12)}`), JSON.stringify(ordini.righe));
     registro.controlla('bolle: dalla più vecchia', bolle.righe[0].testo.includes(detto(20)) && /Arrivata/.test(bolle.righe[0].testo) && /In lavorazione/.test(bolle.righe[1].testo), JSON.stringify(bolle.righe));
     registro.controlla('fatture: le due scadute, anche la divisa; con la copia si apre, senza è testo', /7001/.test(fatture.righe[0].testo) && /7001\.pdf$/.test(fatture.righe[0].href) && fatture.righe[0].scheda === '_blank'
-      && /7002/.test(fatture.righe[1].testo) && fatture.righe[1].href === '' && fatture.righe.map(r => /scaduta (il|l')/.test(r.testo)).join() === 'true,true,false', JSON.stringify(fatture.righe));
-    registro.controlla('arrivi: niente noleggi; con la foto si apre, senza è testo', arrivi.righe[0].href === '#/magazzino/SNZ2.2/bolle?bolla=505' && arrivi.righe[1].href === '' && !arrivi.righe.some(r => /D-105/.test(r.testo)), JSON.stringify(arrivi.righe));
+      && /7002.* · senza copia$/.test(fatture.righe[1].testo) && fatture.nota === 'Le fatture si aprono solo dalla rete dell\'ufficio.' && fatture.righe[1].href === '' && fatture.righe.map(r => /scaduta (il|l')/.test(r.testo)).join() === 'true,true,false', JSON.stringify(fatture.righe));
+    registro.controlla('arrivi: niente noleggi; con la foto si apre, senza è testo', arrivi.righe[0].href === '#/magazzino/SNZ2.2/bolle?bolla=505' && arrivi.righe[1].href === '' && arrivi.righe[1].testo.endsWith('· senza foto') && !arrivi.righe.some(r => /D-105/.test(r.testo)), JSON.stringify(arrivi.righe));
     registro.controlla('SAL: dal più recente, solo del cantiere', /SAL n\. 1/.test(sal.righe[0].testo) && !sal.righe.some(r => /SAL n\. 5/.test(r.testo)), JSON.stringify(sal.righe));
     registro.controlla('foto: quattro miniature vere', foto.righe.length === 4 && await p.$$eval('.pu-quadro img', x => x.filter(i => i.naturalWidth > 0).length) === 4);
     registro.controlla('«Aggiornato alle HH:MM»', /^Aggiornato alle \d\d:\d\d$/.test(piano(await p.$eval('#pu-piede', x => x.innerText))));
@@ -104,6 +109,41 @@ module.exports = {
       registro.controlla(`${quale}: «Riprova» rilegge solo quello`, !(await leggi(p)).some(b => b.errore) && chiesti.join() === guasto.split('/')[0], chiesti.join());
     }
 
+    stato.guasti = ['magazzino/bolle'];
+    await vai(P, PAGINA, '.pu-errore');
+    const senzaBolle = (await leggi(p)).find(b => b.quale === 'arrivato');
+    registro.controlla('9 bolle non lette: «Arrivato» resta, e lo dice dove la foto potrebbe esserci', senzaBolle.righe[0].href === '' && senzaBolle.righe[0].testo.endsWith('· foto non lette adesso') && senzaBolle.righe[1].testo.endsWith('· senza foto'), JSON.stringify(senzaBolle.righe));
+    stato.guasti = [];
+    stato.nonInviati = true;
+    await vai(P, PAGINA, PRONTA);
+    const fermi = (await leggi(p)).find(b => b.quale === 'sal');
+    registro.controlla('9 SAL non ancora inviati: la frase, e il titolo apre «Da fare»', fermi.righe.length === 0 && fermi.coda === 'Ci sono SAL di questo cantiere non ancora inviati.' && fermi.href === '#/sal', JSON.stringify(fermi));
+    stato.nonInviati = false;
+
+    registro.titolo('9 Dagli altri moduli alla pagina');
+    for (const [persona, hash, sel, opzioni] of [['due', '#/segnalazioni', '.segn-tocca-cantiere h3', telefono(390)], ['due', '#/segnalazioni', '.segn-tocca-cantiere h3', pc(1536)], ['segnalazioni', '#/segnalazioni', '.segn-tocca-cantiere h3', telefono(390)],
+      ['due', '#/foto/ultime?c=SNZ2.2', '.segn-dove', telefono(390)], ['foto', '#/foto/ultime?c=SNZ2.2', '.segn-dove', telefono(390)]]) {
+      const t = await dispositivo(persona, opzioni);
+      await vai(t, hash, sel);
+      const m = await t.pagina.evaluate(s => {
+        const titolo = [...document.querySelectorAll(s)].find(x => /SNZ2\.2/.test(x.innerText));
+        const a = titolo && titolo.querySelector('a');
+        const dopo = titolo && titolo.nextElementSibling;
+        const riga = dopo && (dopo.querySelector('a, button') || dopo);
+        return { testo: titolo ? titolo.innerText.replace(/\s+/g, ' ') : '', href: a ? a.getAttribute('href') : '', alto: a ? Math.round(a.getBoundingClientRect().height) : 0,
+          stacco: a && riga ? Math.round(riga.getBoundingClientRect().top - a.getBoundingClientRect().bottom) : 0, scorre: document.documentElement.scrollWidth > innerWidth };
+      }, sel);
+      const due2 = persona === 'due';
+      registro.controlla(`${persona}, ${hash.split('?')[0]} a ${opzioni.viewport.width}: ${due2 ? 'il cantiere apre la pagina' : 'con un modulo solo resta testo'}`, !m.scorre && /SNZ2\.2/.test(m.testo)
+        && (due2 ? m.href === PAGINA && m.alto >= 56 && m.stacco >= 8 && /›/.test(m.testo) : m.href === '' && !/›/.test(m.testo)), JSON.stringify(m));
+      if (due2) {
+        await t.pagina.click(`${sel} a[href="${PAGINA}"]`);
+        await t.pagina.waitForSelector(PRONTA, { timeout: 8000 }).catch(() => {});
+        registro.controlla('e il tocco la apre', (await dove(t.pagina)) === PAGINA && Boolean(await t.pagina.$(PRONTA)), await dove(t.pagina));
+      }
+      await t.contesto.close();
+    }
+
     registro.titolo('4 Chi ha meno moduli');
     for (const [persona, attesi, moduli] of [['due', 'segnalazioni,foto', ['segnalazioni', 'foto']], ['cantiere', 'segnalazioni,ordini,bolle,arrivato,foto', ['segnalazioni', 'magazzino', 'foto']]]) {
       const t = await dispositivo(persona, pc(1536));
@@ -129,7 +169,7 @@ module.exports = {
     const G = await dispositivo('girati', pc(1536));
     await vai(G, PAGINA, PRONTA);
     const girati = (await leggi(G.pagina)).find(b => b.quale === 'sal') || { righe: [] };
-    registro.controlla('chi non supervisiona: si dice che non è girato a lui', girati.righe.length === 0 && girati.coda === 'Nessun SAL emesso di questo cantiere girato a te.', JSON.stringify(girati));
+    registro.controlla('chi non supervisiona: si dice che non è girato a lui', girati.righe.length === 0 && girati.coda === 'Nessun SAL emesso di questo cantiere girato a te.' && girati.titolo === 'I tuoi SAL ›', JSON.stringify(girati));
     const N = await dispositivo('niente', pc(1536));
     await N.pagina.goto(`${app.indirizzo}/index.html${PAGINA}`);
     await N.pagina.waitForTimeout(600);
@@ -203,6 +243,13 @@ module.exports = {
         });
         const c = await t.pagina.evaluate(SCANSIONE_TESTI);
         const tocca = nome.length === 3;
+        const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
+        const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || r.scesa || !r.codaIntera);
+        registro.controlla(`${nome} ${tema}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere, pillola sola a sinistra`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
+        if (tocca || nome === '1024') {
+          const fianco = linee.filter(r => ['segnalazioni', 'bolle', ...(tocca ? [] : ['fatture'])].includes(r.riquadro) && r.sotto === false);
+          registro.controlla(`${nome} ${tema}: le pillole tutte sotto il titolo`, fianco.length === 0, JSON.stringify(fianco));
+        }
         registro.controlla(`${nome} ${tema}: niente di lato, colonne e altezze`, m.largo === 0 && !m.scorre && m.allineati && m.fotoLarghe && m.griglia === (tocca ? 1 : 2) && m.foto === (tocca ? 2 : 4) && (!tocca || m.minimo >= 56), JSON.stringify(m));
         registro.controlla(`${nome} ${tema}: contrasti e corpi`, c.guasti.length === 0 && c.piccoli.length === 0, JSON.stringify([c.guasti, c.piccoli]));
         stato.guasti = [];

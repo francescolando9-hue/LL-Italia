@@ -194,4 +194,51 @@ const SCANSIONE_DISTANZE = () => {
   return { coppie, strette };
 };
 
-module.exports = { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE };
+// Le righe delle pagine «Fornitore» e «Commessa» (0.85.0): per ognuna quante linee di testo ha, se il «·» resta in
+// fondo a una linea, se la pillola sta sotto il titolo o accanto, se da sola su una linea non parte da sinistra (`storta`) o aveva posto accanto al titolo (`scesa`), e se la coda («e altri 2») si legge intera.
+const SCANSIONE_RIGHE = () => [...document.querySelectorAll('.pu-riga')].map(riga => {
+  const testi = riga.querySelector('.pu-testi');
+  const rettangoli = [];
+  const giro = document.createTreeWalker(testi, NodeFilter.SHOW_TEXT);
+  while (giro.nextNode()) {
+    if (!giro.currentNode.textContent.trim() || giro.currentNode.parentElement.matches('.pu-punto')) continue;
+    const r = document.createRange();
+    r.selectNodeContents(giro.currentNode);
+    rettangoli.push(...[...r.getClientRects()].filter(x => x.width > 1));
+  }
+  const centri = rettangoli.map(r => (r.top + r.bottom) / 2).sort((a, b) => a - b);
+  const linee = centri.filter((c, i) => i === 0 || c - centri[i - 1] > 8).length;
+  const sinistra = testi.getBoundingClientRect().left;
+  // Un «·» in vista ha il suo pezzo sulla stessa linea, subito dopo.
+  const appesi = [...testi.querySelectorAll('.pu-punto')].filter(p => {
+    const a = p.getBoundingClientRect();
+    if (a.right <= sinistra + 1) return false;
+    const r = document.createRange();
+    r.selectNodeContents(p.parentElement);
+    const b = [...r.getClientRects()].filter(x => x.left >= a.right - 1 && Math.abs((x.top + x.bottom - a.top - a.bottom) / 2) < 8);
+    return b.length === 0;
+  }).length;
+  const pillola = riga.querySelector('.pu-pillola');
+  const uno = riga.querySelector('.pu-uno .pu-pezzo').getBoundingClientRect();
+  const p = pillola && pillola.getBoundingClientRect();
+  const sola = p && [...riga.querySelectorAll('.pu-uno .pu-pezzo')].every(x => { const q = x.getBoundingClientRect(); return q.bottom <= p.top + 1 || q.top >= p.bottom - 1; });
+  // Quanto è largo davvero l'ultimo pezzo del titolo: la sua scatola può arrivare fino in fondo.
+  const ultimo = document.createRange();
+  ultimo.selectNodeContents([...riga.querySelectorAll('.pu-uno .pu-pezzo')].pop());
+  const destra = Math.max(...[...ultimo.getClientRects()].filter(x => x.width > 1).map(x => x.right));
+  const scesa = Boolean(sola) && riga.matches('.pu-ordine') && destra + 14 + p.width <= testi.getBoundingClientRect().right;
+  const fine = riga.querySelector('.pu-fine');
+  const f = fine && fine.getBoundingClientRect();
+  return {
+    riquadro: (riga.closest('[data-riquadro]') || { dataset: {} }).dataset.riquadro || '',
+    linee,
+    appesi,
+    scesa,
+    storta: Boolean(sola) && Math.abs(p.left - sinistra) > 2,
+    sotto: pillola ? pillola.getBoundingClientRect().top >= uno.bottom - 1 : null,
+    codaIntera: !fine || (f.right <= testi.getBoundingClientRect().right + 1 && fine.scrollWidth <= Math.ceil(f.width) + 1),
+    testo: riga.innerText.replace(/\s+/g, ' ').slice(0, 70),
+  };
+});
+
+module.exports = { SCANSIONE_TESTI, SCANSIONE_ZONE, SCANSIONE_DISTANZE, SCANSIONE_RIGHE };

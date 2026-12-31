@@ -379,3 +379,5 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
   text-align: left;
   cursor: pointer;
 }
+/* Il nome del cantiere che apre la sua pagina (`.segn-vai-cantiere`) sta in core/ui.css: serve anche a Foto. */
+.segn-tocca-cantiere h3:has(.segn-vai-cantiere) { padding-top: 0; padding-bottom: 8px; }

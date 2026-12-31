@@ -1,9 +1,9 @@
 // GENERATO da strumenti/lavorazioni/genera-nomi-lavorazioni.mjs: non si corregge a mano.
 // Il nome di ogni lavorazione dal suo codice, dal master del gruppo
-// StandardAziendale\Lavorazioni.json versione 2026-12-17.1
-// (impronta del master 0e6a3cc48697f39871770e29774e72c0add99667949e16418194e767838ca798; impronta del file letto a12649c7bc4cd478a18366704e3799005d2ffb45b4ee08de900751a0e2d974f9).
-// 1340 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
-export const VERSIONE_MASTER = "2026-12-17.1";
+// StandardAziendale\Lavorazioni.json versione 2026-12-30.1
+// (impronta del master cbe0b3f2de6ac24e7b412cb88b34359928376a6e3745fc35ed24bfd5f9c10517; impronta del file letto 0357253f5ca0d184bce08e624fb5f162ee10d0c041f3253226097b117147b2ee).
+// 1345 lavorazioni. Si carica solo nel modulo SAL, a richiesta.
+export const VERSIONE_MASTER = "2026-12-30.1";
 export const NOMI_LAVORAZIONI = Object.freeze({
   LAV00001: "Analisi materiale",
   LAV00002: "Consulenza ambientale",
@@ -1345,4 +1345,9 @@ export const NOMI_LAVORAZIONI = Object.freeze({
   LAV01338: "Posa shunt colonne estrazione aria",
   LAV01339: "Connessione colonne nere DN110",
   LAV01340: "Oneri concessori",
+  LAV01341: "Fornitura tubo multistrato DE16",
+  LAV01342: "Fornitura tubo multistrato DE20",
+  LAV01343: "Fornitura tubo multistrato DE26",
+  LAV01344: "Fornitura tubo multistrato DE32",
+  LAV01345: "Fornitura tubo multistrato DE32",
 });

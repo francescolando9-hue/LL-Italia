@@ -10,7 +10,9 @@ import { righeOrdini, righeArrivi } from '../pagine/dati.js';
 import { assicuraStilePagine, righeHtml } from '../pagine/riquadri.js';
 
 export const TUTTI = 'tutti';
-const PARTI = [{ id: 'ordini', titolo: 'Ordini aperti' }, { id: 'arrivato', titolo: 'Arrivato' }];
+const PARTI = [{ id: 'ordini', titolo: 'Ordini aperti', quante: ['ordine aperto', 'ordini aperti'] }, { id: 'arrivato', titolo: 'Arrivato', quante: ['bolla', 'bolle'] }];
+// «Alfa Laterizi srl · 5 ordini aperti»; con l'elenco tagliato, o vuoto, solo il nome.
+export const diChi = (nome, parte, n) => [nome, n ? `${n} ${PARTI.find(p => p.id === parte).quante[n === 1 ? 0 : 1]}` : ''].filter(Boolean).join(' · ');
 const indirizzo = (parte, id) => `#/magazzino/${TUTTI}/${parte}?fornitore=${id}`;
 
 // `opzioni`: i cantieri del menù; `avviso(err, riprova)`: l'avviso del modulo, con la frase del caso.
@@ -45,7 +47,7 @@ export function vistaTutti(el, parte, parametri, { opzioni, avviso, ancora }) {
       const nome = r.fornitore.nome || ((r.ordini || r.carichi || []).find(x => x.fornitore) || {}).fornitore || '';
       const disegna = bolle => {
         const dati = parte === 'ordini' ? righeOrdini(r) : righeArrivi(r, undefined, bolle);
-        corpo.innerHTML = `${nome ? `<p class="pu-di-chi">${e(nome)}</p>` : ''}<section class="pu-riquadro">${righeHtml(dati, { tutte: true })}</section>`;
+        corpo.innerHTML = `${nome ? `<p class="pu-di-chi">${e(diChi(nome, parte, dati.quanti))}</p>` : ''}<section class="pu-riquadro">${righeHtml(dati, { tutte: true })}</section>`;
       };
       disegna(null);
       if (parte !== 'arrivato' || !r.carichi.length) return;

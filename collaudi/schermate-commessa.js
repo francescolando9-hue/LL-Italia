@@ -2,7 +2,8 @@
 // i conti li prova il 176. Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-commessa.js
 // La pagina piena a 360, 390, 1024, 1536 e 1920 in chiaro e in scuro; gli altri casi a 390 e 1536, in chiaro:
-//   Vuoto, NonInElenco, ModuloFermo, DueModuli, SalGirati (chi vede solo i SAL girati a lui). DATI INVENTATI.
+//   Vuoto, NonInElenco, ModuloFermo, BolleNonLette, SalNonInviati, DueModuli, SalGirati (chi vede solo i SAL girati a
+//   lui), e i due ingressi: IngressoSegnalazioni, IngressoFoto (anche a 360 e 1024). DATI INVENTATI.
 const fs = require('fs');
 const path = require('path');
 const aiuto = require('./aiuto');
@@ -35,11 +36,12 @@ async function principale() {
         await banco.vai(t, PAGINA, '.pu-riga');
         await scatta(t, `Pagina${forma}${tema === 'scuro' ? 'Scuro' : 'Chiaro'}`);
         if (tema === 'chiaro' && [390, 1536].includes(larghezza)) {
-          for (const [nome, hash, sel, guasti] of [['Vuoto', '#/commessa/TN1', '.pu-riquadro', []], ['NonInElenco', '#/commessa/XYZ', '[data-caso]', []], ['ModuloFermo', PAGINA, '.pu-errore', ['stato-fatture']]]) {
+          for (const [nome, hash, sel, guasti] of [['Vuoto', '#/commessa/TN1', '.pu-riquadro', []], ['NonInElenco', '#/commessa/XYZ', '[data-caso]', []], ['ModuloFermo', PAGINA, '.pu-errore', ['stato-fatture']], ['BolleNonLette', PAGINA, '.pu-errore', ['magazzino/bolle']], ['SalNonInviati', PAGINA, '.pu-riga', []]]) {
             banco.stato.guasti = guasti;
+            banco.stato.nonInviati = nome === 'SalNonInviati';
             await banco.vai(t, hash, sel);
             await scatta(t, `${nome}${forma}Chiaro`);
-            banco.stato.guasti = [];
+            Object.assign(banco.stato, { guasti: [], nonInviati: false });
           }
           for (const [persona, nome] of [['due', 'DueModuli'], ['girati', 'SalGirati']]) {
             const solo = await banco.dispositivo(persona, opzioni);
@@ -50,6 +52,13 @@ async function principale() {
         }
         await t.contesto.close();
       }
+      if (larghezza === 1920) continue;
+      const d = await banco.dispositivo('due', larghezza < 1000 ? telefono(larghezza) : pc(larghezza));
+      for (const [nome, hash, sel] of [['IngressoSegnalazioni', '#/segnalazioni', '.segn-tocca-cantiere h3'], ['IngressoFoto', '#/foto/ultime?c=SNZ2.2', '.segn-foto-riga']]) {
+        await banco.vai(d, hash, sel);
+        await scatta(d, `${nome}${forma}Chiaro`);
+      }
+      await d.contesto.close();
     }
   } finally {
     await browser.close();

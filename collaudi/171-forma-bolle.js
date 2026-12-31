@@ -191,7 +191,24 @@ module.exports = {
     registro.controlla('per chi l\'ha mandata, con le eccezioni di ciò che si vede',
       (await ids(f)).join() === '1,3,5,7' && await testo(f, '#mg-bol-conto') === '4 di 7 bolle · 1 da registrare · 1 scartata', `${(await ids(f)).join()} · ${await testo(f, '#mg-bol-conto')}`);
     await cerca('vecchio pezzo');
-    registro.controlla('dentro il giorno scelto: niente, con la frase', (await ids(f)).length === 0 && await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo».' && await testo(f, '#mg-bol-conto') === '0 di 7 bolle');
+    registro.controlla('fuori dal periodo scelto: la frase dice «negli ultimi 7 giorni»', (await ids(f)).length === 0 && await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» negli ultimi 7 giorni.' && await testo(f, '#mg-bol-conto') === '0 di 7 bolle', await testo(f, '.mg-arr-niente'));
+    await giorno(f, 'oggi');
+    registro.controlla('con «Oggi»: la frase dice «oggi»', await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» oggi.', await testo(f, '.mg-arr-niente'));
+    // Ieri il banco non ha bolle, e senza bolle la frase è un'altra: una, solo qui.
+    BOLLE.push(bolla(11, 1, '09:00', 'Nuova', 'Caposquadra Uno'));
+    await vai(F, B, '#mg-bolle-elenco .mg-scheda');
+    await f.waitForTimeout(500);
+    await giorno(f, 'ieri');
+    await cerca('vecchio pezzo');
+    registro.controlla('con «Ieri»: la frase dice «ieri»', await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» ieri.', await testo(f, '.mg-arr-niente'));
+    BOLLE.pop();
+    await pronta(F);
+    await cerca('vecchio pezzo');
+    await giorno(f, 'tutte');
+    registro.controlla('con «Tutte» la bolla fuori periodo si trova', (await ids(f)).length === 1);
+    await cerca('niente di questo');
+    registro.controlla('senza periodo la frase non ne nomina', await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «niente di questo».', await testo(f, '.mg-arr-niente'));
+    await giorno(f, 'settimana');
     await cerca('');
     let apri;
     trattieni = new Promise(r => { apri = r; });

@@ -36,7 +36,7 @@ const tabella = (nomi, verso, corpi) => `<div class="mg-tabella-scorre"><table c
 function dentroPc(g, numero) {
   const righe = consegneDi(g.righe).map(c => c.map((r, i) => `<tr data-carico="${r.id}">${i === 0
     ? `<td rowspan="${c.length}">${e(quando(r.arrivato)) || '—'}</td><td rowspan="${c.length}">${postoBolla(dellaBolla(c), numero) || '—'}</td>` : ''}
-    <td>${descrizione(r)}</td><td>${quantitaHtml(r.quantita, g.unita)}</td><td>${[e(fase(r.fase)), r.daConfermare && '<span class="mg-mat-avviso">fase da confermare</span>'].filter(Boolean).join(' · ') || '—'}</td></tr>`).join('')).join('');
+    <td>${descrizione(r)}</td><td>${quantitaHtml(r.quantita, g.unita)}</td><td>${`${e(fase(r.fase))}${r.daConfermare ? '<span class="mg-mat-avviso">fase da confermare</span>' : ''}` || '—'}</td></tr>`).join('')).join('');
   return `<tr class="mg-tr-dentro mg-arr-dentro" id="mg-mat-${g.chiave}"><td colspan="7"><table class="mg-arr-articoli mg-mat-righe">
     <thead><tr><th scope="col">Arrivato il</th><th scope="col">Bolla</th><th scope="col">Descrizione</th><th scope="col">Quantità</th><th scope="col">Fase</th></tr></thead><tbody>${righe}</tbody></table></td></tr>`;
 }
@@ -52,7 +52,7 @@ function rigaPc(g, { commessa, aperte, numero }) {
 }
 function sciolaPc(r, { commessa, numero }) {
   const laFase = [e(fase(r.fase)), r.daConfermare && `<span class="mg-mat-avviso">${r.fase ? 'da confermare' : 'fase da confermare'}</span>`].filter(Boolean).join('');
-  return `<tr class="mg-arr-riga" data-carico="${r.id}"><td>${descrizione(r)}</td><td>${laFase || '—'}</td><td>${r.fornitore ? fornitoreHtml(commessa, r.fornitore, r.idFornitore) : SENZA_FORNITORE}</td>
+  return `<tr class="mg-arr-riga" data-carico="${r.id}"><td>${descrizione(r)}</td><td>${laFase || 'Senza fase'}</td><td>${r.fornitore ? fornitoreHtml(commessa, r.fornitore, r.idFornitore) : SENZA_FORNITORE}</td>
     <td>${quantitaHtml(r.quantita, r.unita, 'mg-mat-forte')}</td><td>${postoBolla(r, numero) || '—'}</td><td class="mg-mat-data">${e(quando(r.arrivato)) || '—'}</td><td class="mg-arr-apri"></td></tr>`;
 }
 const opzioni = o => ({ aperte: new Set(), verso: 'su', numero: r => numeroBolla(r, { commessa: o.commessa }), ...o });
@@ -92,11 +92,11 @@ function perFornitore(gruppi, op) {
   }).join('');
 }
 function sciolaTelefono(r, { numero }) {
-  const laFase = r.fase ? `${fase(r.fase)}${r.daConfermare ? ', da confermare' : ''}` : (r.daConfermare ? 'fase da confermare' : '');
+  const laFase = r.fase ? `${fase(r.fase)}${r.daConfermare ? ', da confermare' : ''}` : (r.daConfermare ? 'fase da confermare' : 'senza fase');
   const parti = [r.fornitore || SENZA_FORNITORE, laFase, quando(r.arrivato)].filter(Boolean);
   const bolla = postoBolla(r, numero);
   return `<div class="mg-riga" data-carico="${r.id}"><span class="mg-corpo-riga"><span class="mg-mat-riga"><span class="mg-tit mg-mat-nome">${descrizione(r)}</span>${quantitaHtml(r.quantita, r.unita, 'mg-mat-forte')}</span>
-    <span class="mg-sec mg-mat-parti">${parti.map((x, i) => `<span>${e(x)}${bolla || i < parti.length - 1 ? ' ·' : ''}</span>`).join('')}${bolla}</span></span></div>`;
+    <span class="mg-sec mg-mat-parti"><span class="mg-mat-pezzi">${[...parti.map(e), bolla].filter(Boolean).map((x, i) => `<span class="mg-mat-pezzo">${i ? '<span class="mg-mat-punto"> · </span>' : ''}${x}</span>`).join('')}</span></span></span></div>`;
 }
 export function elencoTelefono(v, o) {
   const op = opzioni({ ...o, numero: o.numero || (r => numeroBolla(r, { commessa: o.commessa, prefisso: 'bolla ' })) });

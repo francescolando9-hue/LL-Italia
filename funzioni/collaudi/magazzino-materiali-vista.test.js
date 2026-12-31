@@ -27,6 +27,7 @@ import {
   prepara, filtraMateriali, ricalcola, consegneDi, avvisi, nonDisponibili, fraseVuoto, fraseFuori, SENZA_FASE, SENZA_FILTRI, quandoCorto,
 } from '../../modules/magazzino/materiali.js';
 import { elencoPc, elencoTelefono, filtriAccesi } from '../../modules/magazzino/materiali-vista.js';
+import { numeroDi, fornitoreHtml } from '../../modules/magazzino/fornitori.js';
 
 const RIGHE = [
   // COLLA: due unità, più fasi, una bolla numerata su due foto.
@@ -203,4 +204,35 @@ test('10 il filtro acceso si legge e si toglie da solo', async () => {
 
 test('10 l\'anno si scrive solo se non è quello in corso', () => {
   assert.deepEqual([quandoCorto('2026-12-22', '2026'), quandoCorto('2026-12-22', '2027'), quandoCorto('', '2026')], ['22/12', '22/12/2026', '']);
+});
+
+// Ritocchi del Designer (30/12/2026 16:02), dalla 0.85.0.
+const SCIOLTE = [
+  { Id: 41, Articolo: 'Chiodi', Codice: null, Quantita: 1, Unita: 'pz', Bolla: '74/26', Giorno: '2026-11-25', IdClient: 'SenzaFoto-1' },
+  { Id: 42, Articolo: 'Viti', Codice: null, Quantita: 1, Unita: 'pz', Bolla: 'S/N 24/11/2026', Giorno: '2026-11-24', Fase: 'Murature', IdClient: 'SenzaFoto-2' },
+  { Id: 43, Articolo: 'Rete', Codice: 'RETE', Quantita: 1, Unita: 'm²', Bolla: 's/n 24/11/2026', Giorno: '2026-11-24', Fase: 'Murature', Proposto: true, IdClient: 'SenzaFoto-3' },
+];
+test('11 la fase che manca si dice, e una bolla S/N è «senza numero»', async () => {
+  const dati = prepara(vistaMateriali(await righeDalDatabase(SCIOLTE)));
+  const v = filtraMateriali(dati, SENZA_FILTRI);
+  const nudo = h => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+  const pc = nudo(elencoPc(v, { commessa: 'MNG', aperte: new Set() }));
+  const tel = nudo(elencoTelefono(v, { commessa: 'MNG', aperte: new Set() }));
+  assert.match(pc, /Senza fase/);
+  assert.match(tel, /· senza fase · /);
+  assert.doesNotMatch(pc + tel, /s\/n/i);
+  assert.match(tel, /senza numero · senza foto/);
+  assert.match(pc, /senza numero/);
+  assert.equal(numeroDi('S/N 24/11/2026'), 'senza numero');
+  assert.equal(numeroDi('SN/12'), 'n.\u00a0SN/12');
+});
+test('12 riga aperta da PC: la fase da confermare sta sotto la fase, senza punto', async () => {
+  const dati = prepara(vistaMateriali(await righeDalDatabase(SCIOLTE)));
+  const g = dati.materiale[0];
+  const pc = elencoPc(filtraMateriali(dati, SENZA_FILTRI), { commessa: 'MNG', aperte: new Set([g.chiave]) });
+  const cella = /<table class="mg-arr-articoli mg-mat-righe">.*?<tbody>.*<td>([^·]*?)<span class="mg-mat-avviso">fase da confermare<\/span><\/td><\/tr><\/tbody>/s.exec(pc);
+  assert.ok(cella, 'fase, poi l\'avviso, senza «·»');
+});
+test('13 la freccia del fornitore non va a capo da sola', () => {
+  assert.match(fornitoreHtml('MNG', 'Alfa Laterizi srl', 41), /srl\u00a0›<\/a>$/);
 });

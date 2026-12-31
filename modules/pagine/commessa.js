@@ -55,8 +55,8 @@ function lettore(cantiere) {
   };
 }
 
-// `leggi(cantiere, bolle)` → la risposta; `dentro(risposta, cantiere, extra)` → { html, quanti };
-// `dopo(risposta, bolle)` → ciò che si legge dopo aver disegnato; `monta(box, risposta, cantiere)` → i comandi.
+// `leggi(cantiere, bolle)` → la risposta; `dentro(risposta, cantiere, extra)` → { html, quanti }, e se cambiano
+// { href, titolo }; `dopo(risposta, bolle, cantiere)` → ciò che si legge dopo aver disegnato; `monta(box, risposta, cantiere)` → i comandi.
 const righe = dati => ({ html: righeHtml(dati), quanti: dati.quanti });
 const APERTO = [
   {
@@ -84,12 +84,12 @@ const DI_RECENTE = [
     chiave: 'arrivato', modulo: 'magazzino', titolo: 'Arrivato', errore: 'Gli arrivi non si leggono adesso.',
     href: c => `#/magazzino/${encodeURIComponent(c)}/arrivato`, leggi: c => chiamaMagazzino('arrivato', { commessa: c }),
     dentro: (r, c, bolle) => righe(righeArrivi(r, c, undefined, bolle)),
-    // Se le bolle non si leggono le righe restano testo.
-    dopo: (r, bolle) => ((r.carichi || []).length ? bolle().then(b => b.bolle || [], () => null) : null),
+    // Se le bolle non si leggono le righe restano testo, e lo dicono.
+    dopo: (r, bolle, c) => ((r.carichi || []).length ? bolle().then(b => ({ bolle: b.bolle || [], nonLette: [], troncate: b.troncato ? [c] : [] }), () => ({ bolle: [], nonLette: [c], troncate: [] })) : null),
   },
   {
     chiave: 'sal', modulo: 'sal', titolo: 'SAL emessi', errore: 'I SAL non si leggono adesso.',
-    href: c => moduloDelCantiere('sal', c), leggi: () => chiamaSal('emessi'), dentro: (r, c) => righe(righeSalDi(r, c)),
+    href: c => moduloDelCantiere('sal', c), leggi: () => chiamaSal('emessi'), dentro: (r, c) => { const dati = righeSalDi(r, c); return { ...righe(dati), href: dati.apre, titolo: dati.titolo }; },
   },
   {
     chiave: 'foto', modulo: 'foto', titolo: 'Ultime foto', larga: true, errore: 'Le foto non si leggono adesso.',
@@ -170,8 +170,8 @@ export function vistaCommessa(el, sotto) {
     box.className = `pu-riquadro${q.larga ? ' pu-larga' : ''}`;
     box.dataset.riquadro = q.chiave;
     griglia.appendChild(box);
-    const scrivi = (html, quanti = null) => { box.innerHTML = `${titoloHtml(q.titolo, q.href(cantiere), q.conta ? quanti : null, 'h3')}${html}`; };
-    const mostra = (r, extra) => { const { html, quanti } = q.dentro(r, cantiere, extra); scrivi(html, quanti); };
+    const scrivi = (html, { quanti = null, href, titolo } = {}) => { box.innerHTML = `${titoloHtml(titolo || q.titolo, href || q.href(cantiere), q.conta ? quanti : null, 'h3')}${html}`; };
+    const mostra = (r, extra) => { const { html, ...testa } = q.dentro(r, cantiere, extra); scrivi(html, testa); };
     const carica = async () => {
       scrivi(ATTESA);
       try {
@@ -179,7 +179,7 @@ export function vistaCommessa(el, sotto) {
         if (!ancora()) return;
         mostra(r);
         if (q.monta) q.monta(box, r, cantiere);
-        const extra = q.dopo ? await q.dopo(r, bolle) : null;
+        const extra = q.dopo ? await q.dopo(r, bolle, cantiere) : null;
         if (extra && ancora()) mostra(r, extra);
       } catch (err) {
         if (!ancora()) return;

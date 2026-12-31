@@ -183,7 +183,7 @@ module.exports = {
     };
     const righeTelefono = p => p.$$eval('.mg-riga-bolla', x => x.map(b => ({
       id: Number(b.dataset.bolla),
-      tit: (b.querySelector('.mg-tit') || {}).textContent || '',
+      tit: ((b.querySelector('.mg-tit') || {}).textContent || '').replace(/\u00a0/g, ' '),
       sotto: (b.querySelector('.mg-sec') || {}).textContent || '',
       pillola: Boolean(b.querySelector('.mg-sotto-pill .mg-pillola')),
     }))).catch(() => []);
@@ -331,7 +331,7 @@ module.exports = {
       teste.join('|') === 'Scattata|Fornitore|Bolla|Che cosa|Fase|Stato|', teste.join('|'));
     const nPc = await p.$$eval('.mg-tabella tbody tr.mg-tr-bolla, .mg-tabella tbody tr[data-bolla]', x => x.length).catch(() => 0);
     registro.controlla('si apre su «Ultimi 7 giorni»: 4 righe', nPc === 4, String(nPc));
-    const cella = async (id, n) => p.$eval(`.mg-tabella tr[data-bolla="${id}"] td:nth-child(${n})`, td => td.textContent.trim()).catch(() => '');
+    const cella = async (id, n) => p.$eval(`.mg-tabella tr[data-bolla="${id}"] td:nth-child(${n})`, td => td.textContent.replace(/\u00a0/g, ' ').trim()).catch(() => '');
     const gammaPc = [await cella(gamma.ID, 2), await cella(gamma.ID, 3)];
     const zeroPc = [await cella(idDi('bolla-MNG-0'), 2), await cella(idDi('bolla-MNG-0'), 3)];
     registro.controlla('Fornitore «Gamma Idraulica ›», Bolla «102»', gammaPc.join('|') === 'Gamma Idraulica ›|102', gammaPc.join('|'));

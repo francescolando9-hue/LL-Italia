@@ -137,7 +137,7 @@ module.exports = {
     const a = await bolle();
     registro.controlla('gli articoli, tutti, col «Residuo»', a.righe === 3 && a.teste === 'Articolo|Ordinato|Arrivato|Residuo|Unità', JSON.stringify(a));
     registro.controlla('solo le bolle dal giorno dell\'ordine', a.vie === 3 && a.testo.includes('Bolle registrate di questo fornitore dopo l\'ordine'), String(a.vie));
-    const nomi = await f.$$eval('tr.mg-arr-dentro a.mg-vai-bolla', x => x.map(l => l.textContent.trim()));
+    const nomi = await f.$$eval('tr.mg-arr-dentro a.mg-vai-bolla', x => x.map(l => l.textContent.replace(/\u00a0/g, ' ').trim()));
     registro.controlla('ogni bolla dice numero e giorno', nomi.join('|') === [0, 1, 2].map(n => `Bolla n. N${n + 1} · ${corta(n)} ›`).join('|'), nomi.join('|'));
     await f.click('tr.mg-tr-ordine[data-ordine="604"] .mg-apri');
     const b = await bolle();

@@ -162,7 +162,10 @@ const SOPRA = {
 };
 
 export function genitoreDi(hash) {
-  const percorso = String(hash || '').split('?')[0];
+  const [percorso, filtri = ''] = String(hash || '').split('?');
+  // Lo Stato fatture filtrato sul numero di un fornitore: ci si arriva dalla sua pagina.
+  const fornitore = percorso === '#/stato-fatture' && new URLSearchParams(filtri).get('idFornitore');
+  if (/^[1-9]\d{0,8}$/.test(fornitore || '')) return `#/fornitore/${fornitore}`;
   if (SENZA_INDIETRO.has(percorso)) return '';
   if (SOPRA[percorso]) return SOPRA[percorso];
   const parti = percorso.replace(/^#\//, '').split('/').filter(Boolean);

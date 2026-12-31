@@ -8,9 +8,9 @@ const PLURALI = new Map([
 const FORMATO = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4, useGrouping: 'always' });
 
 // Nelle descrizioni il numero non si stacca mai dalla sua unità, né una misura al segno «×»:
-// «spessore 13 mm» e «1200 × 3000 mm» vanno a capo interi.
+// «spessore 13 mm», «sp. 13 mm» e «1200 × 3000 mm» vanno a capo interi.
 const CON_UNITA = /(\d) +(?=(?:mm|cm|dm|m|km|mq|mc|m²|m³|ml|lt?|cl|kg|g|t|kn|mpa|w|kw|v|hz|bar|pz|°c?|%)(?![\p{L}\p{N}]))/giu;
-export const unitaAttaccate = testo => String(testo).replace(CON_UNITA, '$1\u00a0').replace(/(\d) +([×x]) +(?=\d)/giu, '$1\u00a0$2\u00a0');
+export const unitaAttaccate = testo => String(testo).replace(CON_UNITA, '$1\u00a0').replace(/\b(sp\.) +(?=\d)/giu, '$1\u00a0').replace(/(\d) +([×x]) +(?=\d)/giu, '$1\u00a0$2\u00a0');
 
 // Il numero senza unità, dove l'unità sta altrove.
 export const soloNumero = n => (typeof n === 'number' && Number.isFinite(n) ? FORMATO.format(n) : '—');

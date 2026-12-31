@@ -14,6 +14,7 @@ import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { mettiComandoCaso } from '../../core/storico-server.js';
 import { CANTIERI, etichettaCantiere } from '../../core/cantieri.js';
+import { paginaCommessa } from '../../core/pagina-commessa.js';
 import {
   ultimeFotoCantiere, fotoServerDisponibile, FRASI_FOTO, FOTO_CANTIERE_PER_VOLTA,
 } from '../../core/foto-server.js';
@@ -37,6 +38,13 @@ export function pulsanteUltime() {
   }
   return `<button class="riga-vai" id="ultime-foto" type="button" disabled aria-describedby="ultime-foto-spiega">&#128247; Ultime foto del cantiere</button>
     <p class="tenue" id="ultime-foto-spiega">${scappaHtml(FRASE_SENZA_SEGNALAZIONI)}</p>`;
+}
+
+// Il nome del cantiere apre la sua pagina, a chi ne ha almeno due moduli.
+function nomeCantiere(commessa) {
+  const nome = scappaHtml(etichettaCantiere(commessa));
+  const pagina = paginaCommessa(commessa);
+  return pagina ? `<a class="segn-vai-cantiere" href="${pagina}">${nome}\u00a0›</a>` : nome;
 }
 
 function indirizzo(commessa, mie) {
@@ -118,7 +126,7 @@ export async function vistaUltime(el, _sotto, parametri) {
         </div>
         <label class="ultime-mie" for="ultime-mie"><input id="ultime-mie" type="checkbox"${mie ? ' checked' : ''}> Solo le mie</label>
       </div>
-      ${commessa ? `<p class="segn-dove">${scappaHtml(etichettaCantiere(commessa))}${mie ? ` · solo le foto di ${scappaHtml(io)}` : ''}</p>` : ''}
+      ${commessa ? `<p class="segn-dove">${nomeCantiere(commessa)}${mie ? ` · solo le foto di ${scappaHtml(io)}` : ''}</p>` : ''}
       <p class="tenue" id="fc-esito">${commessa ? 'Lettura in corso…' : 'Scegli il cantiere per vedere le foto arrivate negli ultimi 7 giorni.'}</p>
       <ul class="segn-foto-righe" id="fc-righe"></ul>
       <button class="btn btn-secondario nascosto" type="button" id="fc-altre">Mostra altre</button>

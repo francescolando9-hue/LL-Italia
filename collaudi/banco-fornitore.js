@@ -1,5 +1,6 @@
 // Il banco della pagina «Fornitore»: lo usano il collaudo 175 e le tavole (schermate-fornitore.js).
-// Funzioni vere su liste e anagrafica finte. DATI INVENTATI.
+// Funzioni vere su liste e anagrafica finte. DATI INVENTATI. Le date sono scritte come al 30/12/2026 e si spostano tutte
+// insieme a oggi (`spostata`): ciò che è passato, in arrivo o di un altro anno resta tale in qualunque giorno si lanci.
 //
 // Anagrafica: 41 Alfa (stesso gruppo di 45), 42 Beta (senza niente di aperto), 43 Gamma (solo noleggi).
 // Alfa, 41:
@@ -23,10 +24,21 @@ const PERSONE = {
   niente: ['bolle'],
 };
 
+const due = n => String(n).padStart(2, '0');
+const spostata = s => {
+  const [a, m, g] = s.split('-').map(Number);
+  const oggi = new Date();
+  const giorni = Math.round((Date.UTC(oggi.getFullYear(), oggi.getMonth(), oggi.getDate()) - Date.UTC(2026, 11, 30)) / 86400000);
+  const d = new Date(Date.UTC(a, m - 1, g + giorni));
+  return `${d.getUTCFullYear()}-${due(d.getUTCMonth() + 1)}-${due(d.getUTCDate())}`;
+};
+// «GG/MM» come lo scrive la pagina, coll'anno se non è quello di adesso.
+const detto = s => { const [a, m, g] = spostata(s).split('-'); return Number(a) === new Date().getFullYear() ? `${g}/${m}` : `${g}/${m}/${a}`; };
+
 function datiFornitore() {
   const ordine = (ID, Commessa, data, consegna, fornitore = 41, altro = {}) => ({
-    ID, Title: `ORD${data.replace(/-/g, '')}0${ID % 10}`, Commessa, DataOrdine: `${data}T12:00:00Z`, ConsegnaPrevista: consegna ? `${consegna}T12:00:00Z` : null, Stato: 'Pending',
-    FornitoreRif: { Title: fornitore === 41 ? 'Alfa Laterizi srl' : 'Beta Edilizia srl' }, FornitoreRifId: fornitore, Created: `${data}T12:00:00Z`, ...altro,
+    ID, Title: `ORD${data.replace(/-/g, '')}0${ID % 10}`, Commessa, DataOrdine: `${spostata(data)}T12:00:00Z`, ConsegnaPrevista: consegna ? `${spostata(consegna)}T12:00:00Z` : null, Stato: 'Pending',
+    FornitoreRif: { Title: fornitore === 41 ? 'Alfa Laterizi srl' : 'Beta Edilizia srl' }, FornitoreRifId: fornitore, Created: `${spostata(data)}T12:00:00Z`, ...altro,
   });
   const Ordini = [
     ordine(601, 'SNZ2.2', '2026-12-02', '2026-12-18'), ordine(602, 'SNZ2.2', '2026-12-15', '2027-01-12'), ordine(603, 'MAR', '2026-12-09', ''),
@@ -35,7 +47,7 @@ function datiFornitore() {
   ];
   const voci = { 601: ['Lastra in cartongesso idrorepellente, sp. 13 mm', 'Profili', 'Viti'], 602: ['Blocchi per tramezzi, sp. 10 cm', 'Colla'], 603: ['Colla per blocchi'] };
   const carico = (ID, Title, bolla, giorno, IdClient, x = {}) => ({
-    ID, Title, Natura: 'Materiale', FornitoreRif: { Title: 'Alfa Laterizi srl' }, FornitoreRifId: 41, NumeroBolla: bolla, IdClient, DataConsegna: `${giorno}T11:00:00Z`,
+    ID, Title, Natura: 'Materiale', FornitoreRif: { Title: 'Alfa Laterizi srl' }, FornitoreRifId: 41, NumeroBolla: bolla, IdClient, DataConsegna: `${spostata(giorno)}T11:00:00Z`,
     Quantita: 10, UnitaMisura: 'pz', Commessa: 'SNZ2.2', Fase: { Title: 'Murature' }, StatoAttribuzione: 'Automatico', ...x,
   });
   const foto = (ID, IdClient, Commessa) => ({
@@ -60,12 +72,12 @@ function datiFornitore() {
 
 function righeFatture() {
   const f = (ID, Stato, data, x = {}) => ({
-    ID, Title: 'Alfa Laterizi srl', Numero: `${7000 + ID}`, DataFattura: `${data}T12:00:00Z`, Commessa: 'SNZ2.2', Commesse: 'SNZ2.2', Societa: 'Società di prova', Totale: 100 + ID, Stato,
-    Scadenza: '2026-11-30T12:00:00Z', PagataIl: null, StatoMatrix: '', Fattura: '', Chiave: `${PIVA[41]}|${7000 + ID}|${data.slice(0, 4)}`, ...x,
+    ID, Title: 'Alfa Laterizi srl', Numero: `${7000 + ID}`, DataFattura: `${spostata(data)}T12:00:00Z`, Commessa: 'SNZ2.2', Commesse: 'SNZ2.2', Societa: 'Società di prova', Totale: 100 + ID, Stato,
+    Scadenza: `${spostata('2026-11-30')}T12:00:00Z`, PagataIl: null, StatoMatrix: '', Fattura: '', Chiave: `${PIVA[41]}|${7000 + ID}|${data.slice(0, 4)}`, ...x,
   });
   return [
     f(3, 'Scaduta', '2026-10-30', { Commessa: 'MAR', Commesse: 'MAR', Fattura: 'https://esempio.sharepoint.invalid/copie/7003.pdf' }),
-    f(1, 'Scaduta, autorizzata', '2026-09-30', { Scadenza: '2026-11-15T12:00:00Z' }),
+    f(1, 'Scaduta, autorizzata', '2026-09-30', { Scadenza: `${spostata('2026-11-15')}T12:00:00Z` }),
     f(18, 'Autorizzata, ancora da pagare', '2026-12-20', { Commesse: 'SNZ2.2, MAR', Fattura: 'https://esempio.sharepoint.invalid/copie/7018.pdf' }),
     ...Array.from({ length: 9 }, (_, i) => f(30 + i, 'Da pagare', `2026-12-0${i + 1}`)),
     f(50, 'Pagata', '2026-12-28', { PagataIl: '2026-12-29T12:00:00Z' }),
@@ -111,7 +123,7 @@ async function creaBancoFornitore({ browser, indirizzo, flow, aiuto }) {
   });
   const datiSal = datiSalInventati();
   const modello = datiSal.SalEmessiSalProva[0];
-  const sal1 = (n, data, x) => ({ ...modello, ID: 9000 + n, Title: `SalProva${n}`, Fornitore: 'Alfa Laterizi srl', Commessa: 'SNZ2.2', SerieSal: '', NumeroSal: n, DataSal: `${data}T12:00:00Z`, ChiaveConteggio: '', PartitaIvaFornitore: PIVA[41], ...x });
+  const sal1 = (n, data, x) => ({ ...modello, ID: 9000 + n, Title: `SalProva${n}`, Fornitore: 'Alfa Laterizi srl', Commessa: 'SNZ2.2', SerieSal: '', NumeroSal: n, DataSal: `${spostata(data)}T12:00:00Z`, ChiaveConteggio: '', PartitaIvaFornitore: PIVA[41], ...x });
   datiSal.SalEmessiSalProva = [sal1(4, '2026-12-05'), sal1(3, '2026-11-08'), sal1(9, '2026-12-20', { PartitaIvaFornitore: null })];
   const salDi = colonne => creaSal({ identita, anagrafica, token: TOKEN, liste: creaListeSal({ sito, chiama: creaListeSalFinte({ dati: datiSal, colonne }).chiama }) });
   const sal = { con: salDi({ ...COLONNE, SalEmessiSalProva: [...COLONNE.SalEmessiSalProva, 'PartitaIvaFornitore'] }), senza: salDi(COLONNE) };
@@ -189,4 +201,4 @@ async function creaBancoFornitore({ browser, indirizzo, flow, aiuto }) {
 
 const pc = (width, height = 1000) => ({ viewport: { width, height }, isMobile: false, hasTouch: false });
 const telefono = (width, height = 844) => ({ viewport: { width, height }, isMobile: true, hasTouch: true });
-module.exports = { creaBancoFornitore, pc, telefono, PIVA };
+module.exports = { creaBancoFornitore, pc, telefono, detto, PIVA };
