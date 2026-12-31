@@ -47,8 +47,8 @@ export const quando = (davanti, data, oggi) => { const d = breve(data, oggi); re
 // Il paese si toglie solo a quelle italiane: undici cifre si riconoscono da sole.
 export const partitaIvaScritta = p => String(p || '').replace(/^IT(?=\d{11}$)/, '');
 
-// « e un altro articolo», «, e altri 2 articoli»: la coda dopo il primo.
-const eAltri = (testo, n, uno, molti) => (!n ? '' : `${testo.includes(',') ? ',' : ''} e ${n === 1 ? `un altro ${uno}` : `altri ${n} ${molti}`}`);
+// « e un altro materiale», «, e altri 2 materiali»: la coda dopo il primo. Senza nome: «, e altri 2».
+const eAltri = (testo, n, uno, molti) => (!n ? '' : `${testo.includes(',') ? ',' : ''} e ${n === 1 ? `un altro ${uno}` : `altri ${n} ${molti}`}`.trimEnd());
 // La riga in fondo al riquadro. `n` null: ce ne sono altri e non si sa quanti.
 export function altri(n, genere) {
   if (n === 0) return '';
@@ -66,7 +66,7 @@ export function righeOrdini({ ordini = [], troncato = false }, oggi = oggiRoma()
     const prima = nonArrivate(o)[0] || o.righe[0];
     const commessa = cantiere || o.commessa;
     const primo = prima ? unitaAttaccate(prima.articolo || '—') : '';
-    const fine = prima ? eAltri(primo, o.righe.length - 1, 'articolo', 'articoli') : '';
+    const fine = prima ? eAltri(primo, o.righe.length - 1, '', '') : '';
     return {
       ordine: true,
       senzaConsegna: !o.consegnaPrevista,
@@ -74,8 +74,9 @@ export function righeOrdini({ ordini = [], troncato = false }, oggi = oggiRoma()
         .replace(/^n\./, 'Ordine n.'),
       pillola: tardi ? 'Passata' : '',
       cosa: `${primo}${fine}`,
-      fine,
-      meta: [cantiere ? o.fornitore || SENZA_FORNITORE : o.commessa, o.consegnaPrevista ? `consegna prevista ${breve(o.consegnaPrevista, oggi)}` : 'senza consegna prevista'].filter(Boolean),
+      // La virgola resta col nome: dove il nome si accorcia sparisce con lui («idrore… e altri 2»).
+      fine: fine.replace(/^,/, ''),
+      meta: [cantiere ? o.fornitore || SENZA_FORNITORE : o.commessa, o.consegnaPrevista ? `consegna ${breve(o.consegnaPrevista, oggi)}` : 'senza consegna prevista'].filter(Boolean),
       href: commessa ? ordineHref(commessa, o) : '',
     };
   }), 'm', NESSUN_ORDINE, troncato);

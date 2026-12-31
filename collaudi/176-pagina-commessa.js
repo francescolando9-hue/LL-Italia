@@ -17,7 +17,7 @@
 //      56 al telefono; una colonna al telefono, due da PC, le foto due e quattro; nessun errore in console;
 //   9  (0.85.0) una riga che non si apre dice perché, anche se le bolle non si leggono; SAL pronti e non partiti: la frase,
 //      e il titolo porta a «Da fare»; il titolo del cantiere in Segnalazioni e il nome in Foto aprono la pagina a chi ha
-//      due moduli, agli altri restano testo; un ordine in 5 linee al più al telefono, nessun «·» in fondo, pillole sotto il titolo.
+//      due moduli, agli altri restano testo; un ordine in 4 linee al più al telefono, nessun «·» in fondo, pillole sotto il titolo.
 const { creaBancoCommessa, pc, telefono, detto } = require('./banco-commessa');
 const { SCANSIONE_TESTI, SCANSIONE_RIGHE } = require('./scansioni');
 
@@ -67,7 +67,7 @@ module.exports = {
     const [segnalazioni, ordini, bolle, fatture, arrivi, sal, foto] = uno;
     registro.controlla('titolo della pagina', piano(await p.$eval('h1', x => x.innerText)) === 'SNZ2.2 - Settimo Torinese', await p.$eval('h1', x => x.innerText));
     registro.controlla('segnalazioni: la più ferma per prima, «tocca a te»', /ferma da 12 giorni/.test(segnalazioni.righe[0].testo) && /Presa da spostare.*ferma da 4 giorni.*tocca a te/.test(segnalazioni.righe[2].testo), JSON.stringify(segnalazioni.righe));
-    registro.controlla('ordini: i passati per primi, col fornitore', ordini.righe.map(r => /Passata/.test(r.testo)).join() === 'true,true,false' && ordini.righe[0].testo.includes(`Alfa Laterizi srl · consegna prevista ${detto(12)}`), JSON.stringify(ordini.righe));
+    registro.controlla('ordini: i passati per primi, col fornitore', ordini.righe.map(r => /Passata/.test(r.testo)).join() === 'true,true,false' && ordini.righe[0].testo.includes(`Alfa Laterizi srl · consegna ${detto(12)}`), JSON.stringify(ordini.righe));
     registro.controlla('bolle: dalla più vecchia', bolle.righe[0].testo.includes(detto(20)) && /Arrivata/.test(bolle.righe[0].testo) && /In lavorazione/.test(bolle.righe[1].testo), JSON.stringify(bolle.righe));
     registro.controlla('fatture: le due scadute, anche la divisa; con la copia si apre, senza è testo', /7001/.test(fatture.righe[0].testo) && /7001\.pdf$/.test(fatture.righe[0].href) && fatture.righe[0].scheda === '_blank'
       && /7002.* · senza copia$/.test(fatture.righe[1].testo) && fatture.nota === 'Le fatture si aprono solo dalla rete dell\'ufficio.' && fatture.righe[1].href === '' && fatture.righe.map(r => /scaduta (il|l')/.test(r.testo)).join() === 'true,true,false', JSON.stringify(fatture.righe));
@@ -245,8 +245,8 @@ module.exports = {
         const tocca = nome.length === 3;
         const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
         // Fino a cinque: qui la riga porta il fornitore, e con l'anno nelle date vanno a capo sia il titolo sia la riga grigia.
-        const lunghe = linee.filter(r => (tocca && r.linee > 5) || r.appesi || !r.codaIntera);
-        registro.controlla(`${nome} ${tema}: ${tocca ? 'al più 5 linee, ' : ''}nessun «·» in fondo, code intere`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
+        const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || !r.codaIntera);
+        registro.controlla(`${nome} ${tema}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere, pillola sola a sinistra`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
         if (tocca || nome === '1024') {
           const fianco = linee.filter(r => ['segnalazioni', 'bolle', ...(tocca ? [] : ['fatture'])].includes(r.riquadro) && r.sotto === false);
           registro.controlla(`${nome} ${tema}: le pillole tutte sotto il titolo`, fianco.length === 0, JSON.stringify(fianco));

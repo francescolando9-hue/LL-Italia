@@ -195,7 +195,7 @@ const SCANSIONE_DISTANZE = () => {
 };
 
 // Le righe delle pagine «Fornitore» e «Commessa» (0.85.0): per ognuna quante linee di testo ha, se il «·» resta in
-// fondo a una linea, se la pillola sta sotto il titolo o accanto, e se la coda («e altri 2 articoli») si legge intera.
+// fondo a una linea, se la pillola sta sotto il titolo o accanto, se da sola su una linea non parte da sinistra, e se la coda («e altri 2») si legge intera.
 const SCANSIONE_RIGHE = () => [...document.querySelectorAll('.pu-riga')].map(riga => {
   const testi = riga.querySelector('.pu-testi');
   const rettangoli = [];
@@ -220,12 +220,15 @@ const SCANSIONE_RIGHE = () => [...document.querySelectorAll('.pu-riga')].map(rig
   }).length;
   const pillola = riga.querySelector('.pu-pillola');
   const uno = riga.querySelector('.pu-uno .pu-pezzo').getBoundingClientRect();
+  const p = pillola && pillola.getBoundingClientRect();
+  const sola = p && [...riga.querySelectorAll('.pu-uno .pu-pezzo')].every(x => { const q = x.getBoundingClientRect(); return q.bottom <= p.top + 1 || q.top >= p.bottom - 1; });
   const fine = riga.querySelector('.pu-fine');
   const f = fine && fine.getBoundingClientRect();
   return {
     riquadro: (riga.closest('[data-riquadro]') || { dataset: {} }).dataset.riquadro || '',
     linee,
     appesi,
+    storta: Boolean(sola) && Math.abs(p.left - sinistra) > 2,
     sotto: pillola ? pillola.getBoundingClientRect().top >= uno.bottom - 1 : null,
     codaIntera: !fine || (f.right <= testi.getBoundingClientRect().right + 1 && fine.scrollWidth <= Math.ceil(f.width) + 1),
     testo: riga.innerText.replace(/\s+/g, ' ').slice(0, 70),

@@ -25,7 +25,7 @@ const pezzo = m => (m.forte ? `<b>${e(m.testo)}</b>` : e(m));
 
 // Il «·» sta davanti a ogni pezzo: quello che apre una riga cade nel margine e si taglia, e nessuno resta in fondo.
 const pezzi = parti => `<span class="pu-pezzi">${parti.map((x, i) => `<span class="pu-pezzo">${i ? '<span class="pu-punto"> · </span>' : ''}${x}</span>`).join('')}</span>`;
-// `fine`: la coda di `cosa` che si legge sempre («, e altri 2 articoli»), anche dove il nome si accorcia.
+// `fine`: la coda di `cosa` che si legge sempre (« e altri 2»), anche dove il nome si accorcia.
 const cosaHtml = ({ cosa, fine = '' }) => (!cosa ? '' : `<span class="pu-cosa">${fine ? `<span class="pu-inizio">${e(cosa.slice(0, -fine.length))}</span><span class="pu-fine">${e(fine)}</span>` : `<span class="pu-inizio">${e(cosa)}</span>`}</span>`);
 
 export function rigaHtml(r) {

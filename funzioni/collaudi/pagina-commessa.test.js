@@ -104,7 +104,7 @@ const ordine = (id, consegnaPrevista, x = {}) => ({ id, numero: `ORD${id}`, forn
 test('3: gli ordini, col fornitore e le eccezioni nascoste', () => {
   const tardi = [1, 2, 3, 4].map(n => ordine(n, `2026-12-1${n}`));
   const r = righeOrdini({ ordini: [ordine(9, '2027-01-12'), ...tardi, ordine(8, '', { fornitore: '' })] }, 'SNZ2.2', OGGI);
-  assert.deepEqual(piano(r.righe[0]), ['Ordine del 02/12 · n. ORD1', 'Tubo, 25 mm', 'Fornitore Alfa · consegna prevista 11/12', 'Passata']);
+  assert.deepEqual(piano(r.righe[0]), ['Ordine del 02/12 · n. ORD1', 'Tubo, 25 mm', 'Fornitore Alfa · consegna 11/12', 'Passata']);
   assert.deepEqual(piano(r.righe[5]), ['Ordine del 02/12 · n. ORD8', 'Tubo, 25 mm', 'fornitore non indicato · senza consegna prevista', '']);
   assert.equal(r.righe[0].href, '#/magazzino/SNZ2.2/ordini?ordine=1');
   assert.equal(r.quanti, 6);

@@ -69,7 +69,7 @@ module.exports = {
     ]), JSON.stringify(uno.map(breve)));
     registro.controlla('SAL non collegati: il titolo è testo, «apri tutti i SAL ›» porta agli emessi senza filtro', uno[3].href === '' && await p.$$eval('[data-riquadro="sal"] a', x => x.map(a => `${a.innerText.replace(/\s+/g, ' ')} ${a.getAttribute('href')}`).join()) === 'apri tutti i SAL › #/sal/emessi');
     const [ordini, arrivi, fatture] = uno;
-    registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine (del |dell')\S+ · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 articoli SNZ2\.2 · consegna prevista /.test(ordini.righe[0].testo) && ordini.righe[0].testo.includes(detto('2026-12-02')) && ordini.righe[0].testo.endsWith(`consegna prevista ${detto('2026-12-18')} ›`), ordini.righe[0].testo);
+    registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine (del |dell')\S+ · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 SNZ2\.2 · consegna /.test(ordini.righe[0].testo) && ordini.righe[0].testo.includes(detto('2026-12-02')) && ordini.righe[0].testo.endsWith(`consegna ${detto('2026-12-18')} ›`), ordini.righe[0].testo);
     registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo; il trasporto non si conta', /60 sacchi, e un altro materiale/.test(arrivi.righe[0].testo) && arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata (il |l')/.test(arrivi.righe[1].testo) && arrivi.righe[1].testo.includes(detto('2026-12-15')) && arrivi.righe[2].testo.endsWith('· foto non trovata'), JSON.stringify(arrivi.righe));
     registro.controlla('fatture: le scadute per prime, la copia in un\'altra scheda, senza copia testo', /^Fattura n\. 7001 Scaduta, autorizzata .* · senza copia$/.test(fatture.righe[0].testo) && fatture.righe[0].href === ''
       && /^Fattura n\. 7003 Scaduta .*scaduta (il |l')/.test(fatture.righe[1].testo) && fatture.righe[1].testo.includes(detto('2026-11-30')) && fatture.nota === 'Le fatture si aprono solo dalla rete dell\'ufficio.' && /7003\.pdf$/.test(fatture.righe[1].href) && fatture.righe[1].scheda === '_blank' && !/scaduta/.test(fatture.righe[2].testo), JSON.stringify(fatture.righe));
@@ -234,8 +234,8 @@ module.exports = {
           const c = await t.pagina.evaluate(SCANSIONE_TESTI);
           const tocca = nome.length === 3;
           const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
-          const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || !r.codaIntera);
-          registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
+          const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || !r.codaIntera);
+          registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere, pillola sola a sinistra`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
           if (nome === '1024' && h === PAGINA) {
             const pillole = linee.filter(r => r.riquadro === 'fatture').map(r => r.sotto);
             registro.controlla(`1024 ${tema}: le pillole delle fatture tutte sotto il titolo`, pillole.join() === 'true,true,true', pillole.join());
