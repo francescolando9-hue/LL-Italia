@@ -68,7 +68,7 @@ const ORDINI = [
 test('2: gli ordini', () => {
   const r = righeOrdini({ ordini: ORDINI }, OGGI);
   assert.deepEqual(r.righe.map(piano), [
-    ['Ordine del 02/12 · n. ORD2', 'Lastra, sp. 13 mm, e altri 2', 'SNZ2.2 · consegna 18/12', 'Passata'],
+    ['Ordine del 02/12 · n. ORD2', 'Lastra, sp. 13 mm e altri 2', 'SNZ2.2 · consegna 18/12', 'Passata'],
     ['Ordine dell\'11/12/2025', 'Tutto arrivato', 'MNG · consegna 10/12', ''],
     ['Ordine del 15/12 · n. ORD14', 'Blocchi per tramezzi, 10 cm', 'SNZ2.2 · consegna 12/01/2027', ''],
     ['Ordine del 09/12 · n. ORD9', 'Colla per blocchi e un altro', 'MAR · senza consegna prevista', ''],
