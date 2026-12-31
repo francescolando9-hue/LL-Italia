@@ -9,6 +9,8 @@
 .mg-non-apribile { cursor: default; }
 .mg-colonna { max-width: 704px; margin: 0 auto; }
 .mg-largo { max-width: 1440px; margin: 0 auto; }
+/* Sugli schermi larghi il titolo, e ciò che la shell gli mette sotto, parte dove parte il contenuto. */
+@media (min-width: 1024px) { .mg-vista:has(> .mg-largo) > :is(.titolo-pagina, .barra-indietro, .conferma-fatto, .non-collegato) { width: 100%; max-width: 1440px; margin-left: auto; margin-right: auto; } }
 
 /* C1: titolo di pagina */
 

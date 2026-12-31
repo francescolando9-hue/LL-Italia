@@ -290,6 +290,8 @@ module.exports = {
       await f.setViewportSize({ width: larga, height: 900 });
       await vai(F, VISTA, VOCE);
       registro.controlla(`${larga}: la pagina non scorre di lato`, await diLato(f) <= 0, String(await diLato(f)));
+      const inizi = await f.evaluate(() => ['.vista > .titolo-pagina', '.mg-largo'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().left)));
+      registro.controlla(`${larga}: il titolo parte dove parte il contenuto`, inizi[0] === inizi[1], inizi.join(' e '));
     }
     const S = await banco.dispositivo('S', PC, 'scuro');
     await vai(S, VISTA, VOCE);
