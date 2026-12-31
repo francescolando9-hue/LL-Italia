@@ -74,7 +74,7 @@ module.exports = {
 
     registro.titolo('2 «Bolle»: il fornitore');
     await apri(F, 'bolle', '?bolla=501');
-    const colonna = await f.$$eval('tr.mg-tr-bolla', x => Object.fromEntries(x.map(r => { const a = r.children[1].querySelector('a'); return [r.dataset.bolla, a && `${a.getAttribute('href')} ${a.innerText}`]; })));
+    const colonna = await f.$$eval('tr.mg-tr-bolla', x => Object.fromEntries(x.map(r => { const a = r.children[1].querySelector('a'); return [r.dataset.bolla, a && `${a.getAttribute('href')} ${a.innerText.replace(/\u00a0/g, ' ')}`]; })));
     registro.controlla('PC: ogni bolla porta al suo fornitore', colonna[501] === `${via(41)} Alfa Laterizi ›` && colonna[504] === `${via(43)} Gamma Idraulica ›` && colonna[505] === `${via(45)} Epsilon Trasporti ›`, JSON.stringify(colonna));
     registro.controlla('PC: il tocco porta a Gamma', await tocca(f, 'tr[data-bolla="504"] .mg-vai-fornitore') && await f.waitForSelector(APERTO, { timeout: 8000 }).then(() => true, () => false) && (await blocchi(f)).aperti.join() === 'Gamma Idraulica srl');
     await apri(L, 'bolle', '?bolla=501');
@@ -84,7 +84,7 @@ module.exports = {
     registro.titolo('3 «Ordini aperti» da PC: il fornitore nel titolo');
     await apri(F, 'ordini', '?ordine=602');
     // Da PC (30/12/2026) gli ordini sono una tabella: il fornitore è nella sua cella, senza forma societaria.
-    const titolo = () => f.$eval('tr.mg-tr-ordine.mg-aperta > td:nth-child(2)', x => ({ testo: x.innerText.trim(), via: (x.querySelector('a') || { getAttribute: () => '' }).getAttribute('href') }));
+    const titolo = () => f.$eval('tr.mg-tr-ordine.mg-aperta > td:nth-child(2)', x => ({ testo: x.innerText.replace(/\u00a0/g, ' ').trim(), via: (x.querySelector('a') || { getAttribute: () => '' }).getAttribute('href') }));
     const conChiave = await titolo();
     registro.controlla('Alfa si apre', conChiave.testo === 'Alfa Laterizi ›' && conChiave.via === via(41), JSON.stringify(conChiave));
     await apri(F, 'ordini', '?ordine=604');

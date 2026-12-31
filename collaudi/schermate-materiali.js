@@ -1,7 +1,7 @@
 // Schermate di «Arrivato › Per materiale», da guardare una per una e per il Designer. NON è un
 // collaudo: i conti li prova il 174. Si usa a mano:
 //   DESTINAZIONE=<cartella> node collaudi/schermate-materiali.js
-// Computer 1536 e telefono 390 in chiaro e in scuro; 1024, 1920 e 360 solo l'elenco, in chiaro.
+// Computer 1536 e telefono 390 in chiaro e in scuro; 1024, 1920 e 360 solo l'elenco e PerData, in chiaro.
 //   Elenco         le tre schede; descrizioni lunghe, fase dal nome lungo, senza fase, senza fornitore
 //   Aperto         un materiale aperto: tutti gli avvisi, tre consegne, una bolla con due righe
 //   DescrizioneLunga  il materiale dal nome lungo, aperto: il nome si legge intero
@@ -108,6 +108,10 @@ async function principale() {
           caso = 'vuote';
           await banco.vai(t, VISTA, '.mg-vuoto');
           await scatta('Vuoto');
+        }
+        if (largo !== 1536 && largo !== 390) {
+          await banco.vai(t, '#/magazzino/MNG/arrivato', '[data-carico]');
+          await scatta('PerData');
         }
         await t.contesto.close();
       }
