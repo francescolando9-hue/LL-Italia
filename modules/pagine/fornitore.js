@@ -11,15 +11,13 @@ import { daPc } from '../../core/schermo.js';
 import { moduliFornitore } from '../../core/pagina-fornitore.js';
 import { vistaModuloNonAttivo } from '../../core/modulo-non-attivo.js';
 import { chiama as chiamaMagazzino } from '../magazzino/servizio.js';
-import { cercaFatture } from '../stato-fatture/servizio.js';
+import { cercaDelFornitore } from '../stato-fatture/servizio.js';
 import { chiama as chiamaSal } from '../sal/servizio.js';
 import { ANCORA_DA_PAGARE, righeOrdini, righeArrivi, righeFatture, righeSal, partitaIvaScritta } from './dati.js';
 import { assicuraStilePagine, titoloHtml, righeHtml, erroreHtml, ATTESA } from './riquadri.js';
 
 const NUMERO = /^[1-9]\d{0,8}$/;
-const NON_IN_ANAGRAFICA = 'Questo fornitore non è nell\'anagrafica.';
-// Cinquanta fatture a pagina: oltre queste non si contano più, e il riquadro dice solo «e altre».
-const PAGINE_FATTURE = 4;
+const NON_IN_ANAGRAFICA = 'Questo fornitore non è nell\'anagrafica: avvisa Francesco.';
 // Il server dice che questa persona non ha il modulo: il riquadro non c'è.
 const SENZA_MODULO = ['modulo_spento', 'non_abilitato'];
 
@@ -30,25 +28,17 @@ export function soloSuo(risposta, id) {
 }
 export const leggiOrdini = async id => soloSuo(await chiamaMagazzino('ordini', { fornitore: id }), id);
 export const leggiArrivi = async id => soloSuo(await chiamaMagazzino('arrivato', { fornitore: id }), id);
-// Le bolle (con la foto) delle commesse degli arrivi, ognuna con la sua commessa. Una commessa che
-// non si legge lascia testo le sue righe.
+// Le bolle (con la foto) delle commesse degli arrivi, ognuna con la sua commessa. Una commessa che non
+// si legge si dice: le sue righe restano testo, e non perché la foto manca.
 export async function leggiBolle(carichi) {
   const commesse = [...new Set(carichi.map(c => c.commessa).filter(Boolean))];
   const lette = await Promise.all(commesse.map(commessa => chiamaMagazzino('bolle', { commessa })
-    .then(r => (r.bolle || []).map(b => ({ ...b, commessa })), () => [])));
-  return lette.flat();
+    .then(r => ({ commessa, troncata: Boolean(r.troncato), bolle: (r.bolle || []).map(b => ({ ...b, commessa })) }), () => ({ commessa, nonLetta: true, bolle: [] }))));
+  return { bolle: lette.flatMap(l => l.bolle), nonLette: lette.filter(l => l.nonLetta).map(l => l.commessa), troncate: lette.filter(l => l.troncata).map(l => l.commessa) };
 }
 async function leggiFatture(id) {
   const senzaUff = !daPc();
-  let r = null;
-  const righe = [];
-  let continua = '';
-  for (let i = 0; i < PAGINE_FATTURE && (i === 0 || continua); i += 1) {
-    r = await cercaFatture({ idFornitore: id, stato: ANCORA_DA_PAGARE, ...(senzaUff ? { senzaUff } : {}), ...(continua ? { continua } : {}) });
-    righe.push(...r.righe);
-    continua = r.continua;
-  }
-  return { ...r, righe, continua, senzaUff };
+  return { ...await cercaDelFornitore({ idFornitore: id, stato: ANCORA_DA_PAGARE, ...(senzaUff ? { senzaUff } : {}) }), senzaUff };
 }
 
 // `leggi(id)` → la risposta; `righe(risposta, id)` → il riquadro; `dopo(risposta)` → ciò che si legge
@@ -115,7 +105,8 @@ export function vistaFornitore(el, sotto) {
     box.className = 'pu-riquadro';
     box.dataset.riquadro = q.chiave;
     griglia.appendChild(box);
-    const scrivi = (dentro, dati = null) => { box.innerHTML = `${titoloHtml(q.titolo, q.href(id, dati), q.conta && dati ? dati.quanti : null)}${dentro}`; };
+    // `letto`: il riquadro mostra dati di questo fornitore; i SAL non collegati no.
+    const scrivi = (dentro, dati = null) => { box.toggleAttribute('data-letto', Boolean(dati) && dati.collegati !== false); box.innerHTML = `${titoloHtml(q.titolo, q.href(id, dati), q.conta && dati ? dati.quanti : null)}${dentro}`; };
     const carica = async () => {
       scrivi(ATTESA);
       try {
@@ -148,7 +139,7 @@ export function vistaFornitore(el, sotto) {
     return carica;
   });
   const aggiornato = () => {
-    if (!ancora() || !griglia.querySelector('.pu-riquadro:not(:has(.pu-errore))')) return;
+    if (!ancora() || !griglia.querySelector('.pu-riquadro[data-letto]')) return;
     const ora = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
     el.querySelector('#pu-piede').textContent = `Aggiornato alle ${ora}`;
   };

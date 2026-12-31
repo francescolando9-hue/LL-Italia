@@ -30,7 +30,7 @@ import {
 } from './validazione.js';
 import {
   chiama, aggiornaStato, statoLocale, salvaStatoLocale, fraseDi, fraseCorta, disponibile, FRASI, tipoAvviso, statiDelMenu, hrefScheda, comandoScheda, clicSemplice,
-  cercaFatture, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, collegamento,
+  cercaFatture, cercaDelFornitore, filtroFornitore, FORNITORE_SCELTO, FRASE_PRINCIPALE, soloPrincipale, collegamento,
 } from './servizio.js';
 import { paginaFornitore } from '../../core/pagina-fornitore.js';
 
@@ -429,7 +429,7 @@ function vistaRicerca(el, info, { filtri: iniziali = null, apri = '' } = {}) {
       // Dalla 0.61.0 il telefono non mostra le fatture tutte UFF (Francesco,
       // 08/12/2026: «UFF … non ha senso che mostri le sue fatture. Nella
       // versione desktop invece si»): le toglie il server (`senzaUff`).
-      const r = await cercaFatture({ ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
+      const r = await (filtri.idFornitore ? cercaDelFornitore : cercaFatture)({ ...filtri, senzaUff: true, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
       nomeCercato = filtri.idFornitore ? r.fornitore.nome || FORNITORE_SCELTO : '';
       if (!continua) disegnaRisultati(r);

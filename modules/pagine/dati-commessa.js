@@ -46,9 +46,10 @@ export function righeSegnalazioni(segnalazioni, cantiere, io, adesso = new Date(
 }
 
 // «, uno con consegna prevista passata»: ciò che è in ritardo e sta oltre le prime tre righe.
+// O «, senza consegna prevista», se nessuna ce l'ha.
 function passateNascoste(nascoste) {
   const n = nascoste.filter(r => r.pillola === 'Passata').length;
-  if (n === 0) return '';
+  if (n === 0) return nascoste.every(r => r.senzaConsegna) ? ', senza consegna prevista' : '';
   const chi = nascoste.length === 1 ? '' : n === nascoste.length ? 'tutti ' : n === 1 ? 'uno ' : `${n} `;
   return `, ${chi}con consegna prevista passata`;
 }
@@ -59,7 +60,7 @@ export function righeOrdini(risposta, cantiere, oggi = oggiRoma()) {
 // Dalla più vecchia: è quella che aspetta di più.
 export function righeBolle({ bolle = [], troncato = false }, cantiere, oggi = oggiRoma()) {
   const inFila = bolle.filter(b => DA_REGISTRARE.includes(b.stato)).sort((a, b) => (Date.parse(a.scattata) || 0) - (Date.parse(b.scattata) || 0) || a.id - b.id);
-  return riquadro(inFila.map(b => {
+  return { soloRecenti: true, ...riquadro(inFila.map(b => {
     const diAdesso = giornoDiRoma(b.scattata).slice(0, 4) === oggi.slice(0, 4);
     const data = diAdesso ? giornoMeseOra(b.scattata) : dataOraIt(b.scattata);
     return {
@@ -70,7 +71,7 @@ export function righeBolle({ bolle = [], troncato = false }, cantiere, oggi = og
       meta: b.da ? [`mandata da ${b.da}`] : [],
       href: bollaHref(cantiere, b),
     };
-  }), 'f', troncato ? FRASI.nessunaBollaRecente : FRASI.nessunaBolla, troncato);
+  }), 'f', troncato ? FRASI.nessunaBollaRecente : FRASI.nessunaBolla, troncato) };
 }
 
 // Le scadute si leggono a parte: sono le prime a vedersi, e in un cantiere con molte fatture le più vecchie
@@ -85,14 +86,15 @@ export function unisciFatture(scadute, tutte) {
 }
 export const righeFatture = (risposta, oggi = oggiRoma()) => ({ ...base.righeFatture(risposta, oggi, true), senzaQuanti: true });
 
-export function righeArrivi(risposta, cantiere, oggi = oggiRoma(), bolle = null) {
-  return { ...base.righeArrivi(risposta, oggi, bolle, cantiere), vuoto: (risposta.carichi || []).length ? SOLO_PRESTAZIONI_ARRIVATE : FRASI.nessunMateriale, senzaQuanti: true };
+export function righeArrivi(risposta, cantiere, oggi = oggiRoma(), lettura = null) {
+  return { ...base.righeArrivi(risposta, oggi, lettura, cantiere), vuoto: (risposta.carichi || []).length ? SOLO_PRESTAZIONI_ARRIVATE : FRASI.nessunMateriale, senzaQuanti: true };
 }
 
 export function righeSalDi(dati, cantiere, oggi = oggiRoma()) {
   const delCantiere = x => x.commessa === cantiere;
   const suoi = base.partiti(dati).filter(delCantiere).sort((a, b) => perData(b.data, a.data));
-  const vuoto = (dati.sal || []).some(delCantiere) ? FRASI.salNonInviati
+  const nonInviati = suoi.length === 0 && (dati.sal || []).some(delCantiere);
+  const vuoto = nonInviati ? FRASI.salNonInviati
     : dati.supervisiona === false ? FRASI.nessunSalGirato
       : dati.troncato ? FRASI.nessunSalRecente : base.FRASI.nessunSal;
   return {
@@ -102,23 +104,32 @@ export function righeSalDi(dati, cantiere, oggi = oggiRoma()) {
       meta: [base.nomeSal(x), quando('emesso il', x.data, oggi)].filter(Boolean),
       href: base.emessoHref(x),
     })), 'm', vuoto, Boolean(dati.troncato)),
+    soloRecenti: true,
     senzaQuanti: true,
+    ...(dati.supervisiona === false ? { titolo: 'I tuoi SAL' } : {}),
+    // Lo Storico i SAL da inviare li nasconde: stanno in «Da fare».
+    ...(nonInviati ? { apre: '#/sal' } : {}),
   };
 }
 
 export const FOTO_IN_VISTA = 4;
 // I video non hanno un'anteprima: restano nelle «Ultime foto» del modulo.
 const fotoVere = righe => righe.filter(r => r.genere !== 'video');
-// Il server dà l'elenco a parti: se la prima è quasi tutta di video si legge la successiva, finché le foto bastano.
+// Il server dà l'elenco a parti, dall'ultima arrivata. Qui contano gli scatti, e molte foto vecchie caricate insieme
+// starebbero davanti: si leggono tutte le parti, quattro insieme, fino a dieci (trecento foto in sette giorni).
+const PARTI_FOTO = 10;
+const INSIEME = 4;
 export async function leggiUltimeFoto(chiedi) {
-  let tutte = await chiedi(0);
-  let righe = tutte.righe;
-  // Una parte vuota ferma la lettura, qualunque sia il totale.
-  while (tutte.righe.length > 0 && fotoVere(righe).length < FOTO_IN_VISTA && righe.length < tutte.totale) {
-    tutte = await chiedi(righe.length);
-    righe = [...righe, ...tutte.righe];
+  const prima = await chiedi(0);
+  const passo = prima.righe.length;
+  const altre = [];
+  for (let da = passo; passo > 0 && da < prima.totale && altre.length < PARTI_FOTO - 1; da += passo) altre.push(da);
+  const righe = [...prima.righe];
+  for (let i = 0; i < altre.length; i += INSIEME) {
+    for (const parte of await Promise.all(altre.slice(i, i + INSIEME).map(da => chiedi(da)))) righe.push(...parte.righe);
   }
-  return { ...tutte, righe };
+  // Una foto arrivata fra una parte e l'altra sposta l'elenco: la stessa può tornare due volte.
+  return { ...prima, righe: [...new Map(righe.map(r => [r.idClient, r])).values()] };
 }
 export function ultimeFoto({ righe = [] }, oggi = oggiRoma()) {
   // «26/12/2026 alle 15:20» → l'ordine è per anno, mese, giorno e ora.

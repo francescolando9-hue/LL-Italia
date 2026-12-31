@@ -15,6 +15,7 @@
 import { scappaHtml } from '../../core/impostazioni.js';
 import { naviga } from '../../core/router.js';
 import { esterno } from '../../core/accesso.js';
+import { paginaCommessa } from '../../core/pagina-commessa.js';
 import { fraseMemoriaInvio, fraseMemoriaSegnalazioni } from '../../core/errori.js';
 
 // Il motore fermo per la memoria piena: quante segnalazioni non partono, o quante foto quando la segnalazione è già
@@ -84,9 +85,15 @@ export function creaVistaPc(c) {
       </a>
     </li>`;
 
+  // Il titolo di un cantiere apre la sua pagina, a chi ne ha almeno due moduli.
+  const nomeCantiere = codice => {
+    const nome = scappaHtml(c.etichettaCantiere(codice));
+    const pagina = paginaCommessa(codice);
+    return pagina ? `<a class="segn-tocca-nome segn-vai-cantiere" href="${pagina}">${nome}\u00a0›</a>` : `<span class="segn-tocca-nome">${nome}</span>`;
+  };
   const gruppo = g => `
     <div class="segn-tocca-cantiere" data-commessa="${scappaHtml(g.commessa)}">
-      <h3><span class="segn-tocca-nome">${scappaHtml(c.etichettaCantiere(g.commessa))}</span><span class="segn-tocca-numero">${g.elenco.length}</span></h3>
+      <h3>${nomeCantiere(g.commessa)}<span class="segn-tocca-numero">${g.elenco.length}</span></h3>
       <ul class="segn-elenco">${g.elenco.map(s => (s.stato === 'Chiusa' ? rigaChiusa(s) : c.rigaSegnalazione(s))).join('')}</ul>
     </div>`;
 

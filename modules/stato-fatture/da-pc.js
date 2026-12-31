@@ -24,7 +24,7 @@
 // (`c`), così non c'è un import circolare. Sotto i 1024 px non è chiamato.
 
 import { creaColonnaPdf } from './validazione.js';
-import { comandoScheda, clicSemplice } from './servizio.js';
+import { comandoScheda, clicSemplice, cercaDelFornitore, scadutePrima } from './servizio.js';
 import { creaManiglia } from '../../core/larghezze.js';
 import { chiediPaginaMinima } from '../../core/barra-moduli.js';
 
@@ -48,6 +48,8 @@ export const COLONNE = [
   { chiave: 'pagataIl', titolo: 'Pagata il', tipo: 'data', verso: -1 },
 ];
 export const ORDINE_INIZIALE = 'data';
+// Arrivando dalla pagina «Fornitore»: le scadute prima, come nel suo riquadro. Non è una colonna.
+const SCADUTE = 'scadute';
 
 // Le minime delle colonne quando si trascinano (Designer, 08/12/2026 20:34).
 // Importo e Stato non hanno un numero: la minima è la cifra e la pillola più
@@ -68,6 +70,7 @@ const vuoto = (v, tipo) => v === null || v === undefined || (typeof v === 'strin
 // un «—» in cima non dice niente. A parità resta l'ordine di arrivo
 // (l'ordinamento di JavaScript è stabile).
 export function ordinaRighe(righe, chiave) {
+  if (chiave === SCADUTE) return scadutePrima(righe);
   const colonna = COLONNE.find(x => x.chiave === chiave) || COLONNE[2];
   const { verso } = colonna;
   const confronta = (a, b) => {
@@ -106,7 +109,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
   const stati = filtri && filtri.stato && !delMenu.includes(filtri.stato) ? [filtri.stato, ...delMenu] : delMenu;
   let nomeCercato = filtri && filtri.idFornitore ? c.FORNITORE_SCELTO : ''; // il nome del fornitore cercato per numero, dalla risposta
   let righe = [];
-  let ordine = ORDINE_INIZIALE;
+  let ordine = filtri && filtri.idFornitore ? SCADUTE : ORDINE_INIZIALE;
   let aggiornata = null;
   const T = '—';
   // Dalla 0.62.0 (rinnovo V8, Francesco 08/12/2026 alle 23:26): la scheda
@@ -450,7 +453,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
     if (pulsante) pulsante.disabled = true;
     c.avviso(esito, '');
     try {
-      const r = await c.cercaFatture({ ...filtri, ...(continua ? { continua } : {}) });
+      const r = await (filtri.idFornitore ? cercaDelFornitore : c.cercaFatture)({ ...filtri, ...(continua ? { continua } : {}) });
       if (!ancora()) return;
       nomeCercato = filtri.idFornitore ? r.fornitore.nome || c.FORNITORE_SCELTO : '';
       if (nomeCercato && !continua) el.querySelector('#sf-fornitore').value = nomeCercato;
@@ -458,6 +461,7 @@ export function vistaRicercaPc(el, info, c, { filtri: iniziali = null } = {}) {
       righe = continua ? [...righe, ...r.righe] : [...r.righe];
       ceNeSonoAltre = Boolean(r.continua);
       if (!continua) aggiornata = r;
+      if (ordine === SCADUTE && !filtri.idFornitore) ordine = ORDINE_INIZIALE;
       el.querySelector('#sf-risultati').classList.remove('nascosto');
       disegnaTabella();
       el.querySelector('#sf-tabella').classList.toggle('nascosto', righe.length === 0);

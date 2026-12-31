@@ -13,7 +13,7 @@
 .pu-capo { display: flex; align-items: center; min-height: 56px; padding: 8px 16px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
 .pu-capo small { font-size: 19px; font-weight: 400; color: var(--app-testo-2); white-space: pre; }
 .pu-capo-testo { color: var(--app-testo); }
-.pu-porta { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
+.pu-porta { display: flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; }
 .pu-porta:hover { text-decoration: underline; }
 .pu-riga { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 12px; align-items: center; min-height: 72px; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); color: var(--app-testo); text-decoration: none; }
 .pu-riquadro > .pu-riga:first-child { border-top: 0; }
@@ -27,7 +27,12 @@
 .pu-cosa { margin-top: 2px; }
 .pu-meta { color: var(--app-testo-2); }
 .pu-meta b { font-weight: 600; color: var(--app-testo); }
-.pu-meta .pu-nb { display: inline-block; max-width: 100%; white-space: normal; }
+/* I pezzi divisi dal «·»: a capo ci vanno interi. Il «·» sta davanti, nel margine: quello che apre una riga esce a
+   sinistra e si taglia. */
+.pu-testi { min-width: 0; overflow-x: clip; }
+.pu-pezzi { display: block; margin-left: -14px; }
+.pu-pezzo { display: inline-block; max-width: 100%; box-sizing: border-box; padding-left: 14px; }
+.pu-punto { display: inline-block; width: 14px; margin-left: -14px; text-align: center; white-space: pre; }
 .pu-va { font-size: 24px; line-height: 1; color: var(--app-testo-2); text-align: center; }
 .pu-altri { margin: 0; padding: 12px 16px; border-top: 1px solid var(--app-divisorio); font-size: 15px; color: var(--app-testo-2); }
 .pu-vuoto { margin: 0; padding: 16px; border-top: 1px solid var(--app-divisorio); font-size: 17px; color: var(--app-testo-2); }
@@ -61,9 +66,34 @@
   .pu-testa { margin-bottom: 16px; }
   .pu-parte-titolo { margin-left: 0; margin-right: 0; }
   .pu-gemella, .pu-gemella a, .pu-porta { min-height: 32px; }
+  .pu-porta { display: inline-flex; }
   .pu-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .pu-larga { grid-column: 1 / -1; }
   .pu-foto { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px 20px 20px; }
   .pu-sola .pu-griglia { grid-template-columns: minmax(0, 1fr); }
   .pu-capo, .pu-riga, .pu-altri, .pu-vuoto, .pu-errore { padding-left: 20px; padding-right: 20px; }
+}
+/* Al telefono una riga d'ordine sta in quattro linee (Designer, 30/12/2026): «Passata» accanto al numero, e il nome
+   dell'articolo su una linea sola, accorciato, col «e altri 2 articoli» sempre intero. */
+@media (max-width: 1023px) {
+  .pu-ordine .pu-uno { justify-content: flex-start; column-gap: 0; margin-left: -14px; }
+  .pu-ordine .pu-uno :is(b, .pu-pezzi) { display: contents; }
+  .pu-ordine .pu-uno .pu-pezzo { font-size: 17px; font-weight: 600; }
+  .pu-ordine .pu-uno .pu-pezzo:last-child { margin-right: 12px; }
+  .pu-ordine .pu-pillola { margin-left: auto; }
+  .pu-ordine:has(.pu-pillola) .pu-cosa { display: flex; }
+  .pu-ordine:has(.pu-pillola) .pu-inizio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pu-ordine:has(.pu-pillola) .pu-fine { flex: none; white-space: pre; }
+}
+@media (max-width: 379px) {
+  .pu-ordine .pu-cosa { display: flex; }
+  .pu-ordine .pu-inizio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pu-ordine .pu-fine { flex: none; white-space: pre; }
+}
+/* Le pillole lunghe tutte sotto il titolo, non alcune di fianco: al telefono, e da PC dove le colonne sono strette. */
+@media (max-width: 1023px) {
+  :is([data-riquadro="segnalazioni"], [data-riquadro="bolle"]) .pu-uno { flex-direction: column; align-items: flex-start; }
+}
+@media (min-width: 1024px) and (max-width: 1439px) {
+  :is([data-riquadro="fatture"], [data-riquadro="segnalazioni"], [data-riquadro="bolle"]) .pu-uno { flex-direction: column; align-items: flex-start; }
 }

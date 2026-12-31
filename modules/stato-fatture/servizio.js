@@ -308,6 +308,22 @@ export async function cercaFatture(parametri) {
   return r;
 }
 
+// Le scadute prima, dalla più vecchia; poi le altre, dalla più recente.
+export const eScaduta = r => /^Scaduta/.test(r.stato);
+const testo = v => String(v || '');
+export const scadutePrima = righe => [...righe].sort((a, b) => (eScaduta(b) - eScaduta(a))
+  || (eScaduta(a) ? testo(a.scadenza || '9999').localeCompare(testo(b.scadenza || '9999')) : testo(b.data).localeCompare(testo(a.data))));
+// Cinquanta fatture a pagina, dalla più recente: per dire quali sono scadute si leggono fino a quattro pagine.
+const PAGINE = 4;
+export async function cercaDelFornitore(parametri) {
+  let r = await cercaFatture(parametri);
+  for (let i = 1; i < PAGINE && r.continua; i += 1) {
+    const altra = await cercaFatture({ ...parametri, continua: r.continua });
+    r = { ...altra, righe: [...r.righe, ...altra.righe] };
+  }
+  return { ...r, righe: scadutePrima(r.righe) };
+}
+
 // Il filtro per numero nel modulo della ricerca: il campo mostra il nome, e finché resta quello vale
 // il numero; appena si scrive altro si cerca il testo. Il nome lo dà la risposta: prima, o se non
 // arriva, il campo dice FORNITORE_SCELTO, così il filtro si vede e si può togliere.
