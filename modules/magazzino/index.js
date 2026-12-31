@@ -429,7 +429,7 @@ export const giornoChiesto = parametri => {
 export const FRASI_BOLLE = {
   nonLetto: 'Fornitore da leggere',
   scattata: iso => `scattata il ${giornoMeseOra(iso)}`,
-  numeri: numeri => numeri.map(n => `n. ${n}`).join(', '),
+  numeri: numeri => numeri.map(numeroDi).join(', '),
   foto: 'Apri la foto',
   // Il filtro del giorno che non trova bolle (non disegnato dal Designer).
   nessunaNelGiorno: 'Nessuna bolla in questi giorni.',

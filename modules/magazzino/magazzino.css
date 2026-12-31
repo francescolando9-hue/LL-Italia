@@ -283,6 +283,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-arr-conto { font-size: 15px; color: var(--app-testo-2); }
 .mg-arrivi { table-layout: fixed; min-width: 900px; }
 .mg-c-data { width: 11%; }
+/* «Arrivato il ↓» intero: cede «Che cosa». */
+@media (max-width: 1279px) { .mg-c-data { width: 132px; } }
 .mg-c-fornitore { width: 18%; }
 .mg-c-bolla { width: 17%; }
 .mg-c-fase { width: 20%; }
@@ -294,6 +296,8 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-arrivi > tbody > tr[data-arrivo] > td:first-child { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .mg-arr-cosa { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; min-width: 0; }
 .mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Accanto a «Quantità non indicata» a 1024 del nome restavano quattro lettere: sta su due righe. */
+.mg-arr-cosa:has(> .mg-mat-senza-q) > .mg-arr-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }
 .mg-trovato { font-weight: 600; }
 .mg-arr-riga .mg-da-confermare { font-size: 14px; line-height: 1.3; }
@@ -382,7 +386,7 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-cerca { display: flex; gap: 8px; margin-bottom: 8px; }
 .mg-mat-cerca > .mg-filtro { flex: 1 1 0; width: auto; }
 .mg-mat-tasto { flex: none; width: auto; min-height: 56px; margin: 0; padding: 0 14px; white-space: nowrap; }
-.mg-mat-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.mg-mat-due { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
 .mg-mat-due[hidden] { display: none; }
 .mg-mat-due > .mg-filtro { width: auto; }
 .mg-mat-frase { margin: 0 0 8px; font-size: 15px; line-height: 1.4; color: var(--app-testo); }
@@ -420,8 +424,11 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-consegna > .mg-mat-riga { padding: 6px 0; }
 .mg-mat-consegna > .mg-mat-riga:first-child { align-items: center; padding: 0; }
 .mg-mat-consegna .mg-num-bolla { justify-content: flex-end; margin: 0; }
-/* Il punto resta in coda alla sua parte: a capo vanno parti intere. */
-.mg-mat-parti { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; }
+/* Il «·» sta davanti a ogni pezzo, nel margine: quello che apre una riga cade fuori e si taglia. */
+.mg-mat-parti { display: block; overflow-x: clip; }
+.mg-mat-pezzi { display: flex; flex-wrap: wrap; align-items: center; margin-left: -14px; }
+.mg-mat-pezzo { display: flex; align-items: center; min-width: 0; padding-left: 14px; }
+.mg-mat-punto { flex: none; width: 14px; margin-left: -14px; text-align: center; white-space: pre; overflow: hidden; }
 /* Da PC: la tabella di «Arrivato» con le sue colonne. Niente puntini: tutto va a capo. */
 @media (min-width: 1024px) {
   .mg-linguette { display: inline-grid; margin-bottom: 0; }
@@ -447,11 +454,11 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-mat-una > .mg-num-bolla > a { margin: -10px 0; }
 .mg-mat-una > .mg-num-bolla > a + a { margin-left: 12px; }
 .mg-mat-una > .mg-num-bolla > a ~ span { display: block; }
+.mg-materiali > tbody:not(:last-child) > tr:last-child > td { border-bottom: 1px solid var(--app-divisorio); }
 .mg-tabella tr.mg-mat-sotto > th { height: 40px; padding: 0 20px; text-align: left; border-bottom: 1px solid var(--app-divisorio); }
 .mg-mat-righe { max-width: 1040px; }
 .mg-tabella .mg-mat-righe td { border-bottom: 1px solid var(--app-divisorio); overflow-wrap: break-word; }
 .mg-tabella .mg-mat-righe td .mg-num-bolla a { white-space: nowrap; }
-.mg-mat-righe .mg-mat-avviso { display: inline-block; }
 .mg-mat-righe td > .mg-num-bolla { margin: -8px 0; }
 @media (any-pointer: coarse) {
   .mg-mat-acceso, .mg-mat-accesi .btn, .mg-mat-comandi .btn, .mg-materiali .mg-ordina { min-height: 56px; }

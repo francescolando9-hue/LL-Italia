@@ -33,7 +33,7 @@ export const bollaHref = (commessa, b) => via(commessa, 'bolle', 'bolla', b.id);
 export const ordineHref = (commessa, o) => via(commessa, 'ordini', 'ordine', o.id);
 // Il nome apre la pagina «Fornitore» a chi ha almeno due dei suoi moduli; agli altri il Magazzino di sempre.
 export const fornitoreHtml = (commessa, nome, id) => (id
-  ? `<a class="mg-vai-fornitore" href="${paginaFornitore(id) || via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)} ›</a>` : e(nome));
+  ? `<a class="mg-vai-fornitore" href="${paginaFornitore(id) || via(commessa, 'fornitori', 'fornitore', id)}">${e(nome)}\u00a0›</a>` : e(nome));
 export const SENZA_FORNITORE = 'Fornitore non indicato';
 export const SENZA_SETTIMANA = 'senza';
 // «140 sacchi» in riga; una quantità che manca si dice, in grigio e senza grassetto.
@@ -127,8 +127,10 @@ export const FRASI_SENZA_COLLEGAMENTO = {
   // Se ne aprono alcune e ne mancano altre, col numero vero.
   altre: (n, troncate) => `${n === 1 ? 'un\'altra foto non trovata' : `altre ${n} foto non trovate`}${troncate ? ' fra le più recenti' : ''}`,
 };
-// «n. 100»: fra «n.» e il numero lo spazio non va a capo.
-export const numeroDi = n => `n.\u00a0${n}`;
+// «n. 100»: fra «n.» e il numero lo spazio non va a capo. `S/N 24/11/2026` è come si registra un documento
+// senza numero: la data è già accanto (Designer, 30/12/2026).
+const SENZA_NUMERO = /^\s*s\/n\b/i;
+export const numeroDi = n => (SENZA_NUMERO.test(n) ? 'senza numero' : `n.\u00a0${n}`);
 
 // Il numero della bolla di una riga, nelle due viste di «Arrivato»: testo finché le bolle non sono
 // lette (`fotoDi` manca), poi un collegamento per foto. `vuoto`: quando la riga non ha né numero né chiave.

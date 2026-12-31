@@ -43,7 +43,7 @@ test('1: la pagina si apre con due moduli e col numero', () => {
   assert.deepEqual(conAccesso(persona(['magazzino', 'sal'], true), moduliFornitore), ['magazzino', 'stato-fatture', 'sal']);
 
   const nome = (stato, id) => conAccesso(stato, () => fornitoreHtml('MNG', 'Alfa & figli', id));
-  assert.match(nome(persona(['magazzino'], true), 41), /href="#\/fornitore\/41">Alfa &amp; figli ›/);
+  assert.match(nome(persona(['magazzino'], true), 41), /href="#\/fornitore\/41">Alfa &amp; figli\u00a0›/);
   assert.match(nome(persona(['magazzino']), 41), /href="#\/magazzino\/MNG\/fornitori\?fornitore=41"/);
   assert.equal(nome(persona(['magazzino'], true), 0), 'Alfa &amp; figli');
   assert.equal(genitoreDi('#/fornitore/41'), '#/home');
