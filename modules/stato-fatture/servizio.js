@@ -315,10 +315,10 @@ export const scadutePrima = righe => [...righe].sort((a, b) => (eScaduta(b) - eS
   || (eScaduta(a) ? testo(a.scadenza || '9999').localeCompare(testo(b.scadenza || '9999')) : testo(b.data).localeCompare(testo(a.data))));
 // Cinquanta fatture a pagina, dalla più recente: per dire quali sono scadute si leggono fino a quattro pagine.
 const PAGINE = 4;
-export async function cercaDelFornitore(parametri) {
-  let r = await cercaFatture(parametri);
+export async function cercaDelFornitore(parametri, cerca = cercaFatture) {
+  let r = await cerca(parametri);
   for (let i = 1; i < PAGINE && r.continua; i += 1) {
-    const altra = await cercaFatture({ ...parametri, continua: r.continua });
+    const altra = await cerca({ ...parametri, continua: r.continua });
     r = { ...altra, righe: [...r.righe, ...altra.righe] };
   }
   return { ...r, righe: scadutePrima(r.righe) };

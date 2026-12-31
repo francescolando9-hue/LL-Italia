@@ -12,6 +12,8 @@
 //      solo se c'è la copia.
 //   5. SAL: solo quelli col numero del fornitore, mai per nome; «non ancora collegati» finché nessun
 //      SAL ha un numero; i pronti da inviare restano fuori.
+//   Dalla 0.85.0 (Designer, 30/12/2026): una riga che non si apre dice perché, in fondo; quanti in testa a ordini e arrivi;
+//      «Indietro» dallo Stato fatture filtrato riporta alla pagina; i SAL senza fornitore o non inviati si dicono.
 //   6. «e altri 2», «e un altro», «e un'altra», «e altre 9»; elenco tagliato: «e altre».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +24,7 @@ import { paginaFornitore, moduliFornitore } from '../../core/pagina-fornitore.js
 import { filtroFornitore, FORNITORE_SCELTO } from '../../modules/stato-fatture/servizio.js';
 import { fornitoreHtml } from '../../modules/magazzino/fornitori.js';
 import { genitoreDi } from '../../core/router.js';
+import { unitaAttaccate } from '../../core/unita.js';
 
 const OGGI = '2026-12-30';
 const piano = r => [r.titolo, r.cosa, r.meta.join(' · '), r.pillola || ''].map(x => String(x).replace(/\u00a0/g, ' '));
@@ -49,6 +52,9 @@ test('1: la pagina si apre con due moduli e col numero', () => {
   assert.equal(genitoreDi('#/fornitore/41'), '#/home');
   assert.equal(genitoreDi('#/magazzino/tutti/ordini?fornitore=41'), '#/magazzino');
   assert.equal(genitoreDi('#/magazzino/MNG/ordini'), '');
+  assert.equal(genitoreDi('#/stato-fatture?stato=Ancora+da+pagare&idFornitore=41'), '#/fornitore/41');
+  for (const h of ['#/stato-fatture', '#/stato-fatture?cantiere=MAR', '#/stato-fatture?idFornitore=0', '#/stato-fatture?idFornitore=x']) assert.equal(genitoreDi(h), genitoreDi('#/stato-fatture'), h);
+  assert.doesNotMatch(genitoreDi('#/stato-fatture'), /fornitore/);
 });
 
 const riga = (articolo, ordinata = 10, arrivata = 0) => ({ articolo, unita: 'pz', ordinata, arrivata, manca: ordinata - arrivata });
@@ -91,8 +97,14 @@ test('3: gli arrivi', () => {
   ]);
   assert.ok(r.righe.every(x => !x.href), 'finché le foto non sono lette');
   // Le foto si leggono per commessa: ogni bolla porta la sua.
-  const conFoto = righeArrivi({ carichi }, OGGI, [{ id: 504, idClient: 'CHIAVE-4', commessa: 'MAR' }, { id: 501, idClient: 'CHIAVE-1', commessa: 'SNZ2.2' }]);
+  const bolle = [{ id: 504, idClient: 'CHIAVE-4', commessa: 'MAR' }, { id: 501, idClient: 'CHIAVE-1', commessa: 'SNZ2.2' }];
+  const conFoto = righeArrivi({ carichi }, OGGI, { bolle, nonLette: [], troncate: [] });
   assert.deepEqual(conFoto.righe.map(x => x.href), ['#/magazzino/SNZ2.2/bolle?bolla=501', '', '#/magazzino/MAR/bolle?bolla=504', '']);
+  // Una riga che non si apre dice perché; «senza foto» solo quando è certo.
+  const perche = lettura => righeArrivi({ carichi }, OGGI, lettura).righe.map(x => (x.href ? '' : x.meta.at(-1)));
+  assert.deepEqual(perche({ bolle, nonLette: [], troncate: [] }), ['', 'foto non trovata', '', 'senza foto']);
+  assert.deepEqual(perche({ bolle: bolle.slice(0, 1), nonLette: ['SNZ2.2'], troncate: [] }), ['foto non lette adesso', 'foto non lette adesso', '', 'senza foto']);
+  assert.deepEqual(perche({ bolle, nonLette: [], troncate: ['MAR'] }), ['', 'foto non trovata fra le più recenti', '', 'senza foto']);
   assert.equal(righeArrivi({ carichi: [] }, OGGI).vuoto, 'Non risulta arrivato niente da questo fornitore.');
   assert.equal(righeArrivi({ carichi: [carico(1, { natura: 'Nolo' })] }, OGGI).vuoto, 'Nessun materiale: solo trasporti, lavorazioni o noleggi.');
 });
@@ -105,14 +117,16 @@ test('4: le fatture da pagare', () => {
     f('7003', 'Scaduta', '2026-10-30'), f('6900', 'Scaduta, autorizzata', '2026-09-30', { scadenza: '2026-11-08', fattura: 'javascript:alert(1)' }),
   ] }, OGGI);
   assert.deepEqual(r.righe.map(piano), [
-    ['Fattura n. 6900', '', 'MAR · del 30/09 · scaduta l\'08/11', 'Scaduta, autorizzata'],
-    ['Fattura n. 7003', '', 'MAR · del 30/10 · scaduta il 30/11', 'Scaduta'],
+    ['Fattura n. 6900', '', 'MAR · del 30/09 · scaduta l\'08/11 · senza copia', 'Scaduta, autorizzata'],
+    ['Fattura n. 7003', '', 'MAR · del 30/10 · scaduta il 30/11 · senza copia', 'Scaduta'],
     ['Fattura n. 7021', '', 'MAR · del 28/11', 'Da pagare'],
-    ['Fattura n. 7018', '', 'SNZ2.2, MAR · del 20/11', 'Autorizzata, ancora da pagare'],
+    ['Fattura n. 7018', '', 'SNZ2.2, MAR · del 20/11 · senza copia', 'Autorizzata, ancora da pagare'],
   ]);
   assert.deepEqual(r.righe.map(x => x.href), ['', '', 'https://esempio.sharepoint.invalid/a.pdf', '']);
   assert.ok(r.righe[2].fuori, 'la copia si apre in un\'altra scheda');
   assert.equal(r.quanti, 4);
+  // La stessa frase dello Stato fatture, e solo se fra quelle in vista una si apre.
+  assert.deepEqual([r.nota(r.righe), r.nota(r.righe.slice(0, 2))], ['Le fatture si aprono solo dalla rete dell\'ufficio.', '']);
   assert.equal(righeFatture({ righe: [], continua: 'x' }, OGGI).quanti, null);
   assert.equal(righeFatture({ righe: [] }, OGGI).vuoto, 'Nessuna fattura da pagare.');
   // Al telefono il server toglie le fatture tutte UFF: possono essercene, e non si dice che non ce n'è nessuna.
@@ -134,13 +148,20 @@ test('5: i SAL emessi, solo per numero', () => {
   }
   // «Nessuno» solo se di ogni SAL si sa di chi è: i vecchi senza numero, o un elenco tagliato, possono averne.
   for (const dati of [{ sal: [s('b', 42), s('c', 0)] }, { sal: [s('b', 42)], troncato: true }]) assert.equal(righeSal(dati, 41, OGGI).collegati, false);
-  assert.equal(righeSal({ sal: [s('a', 41), s('c', 0)] }, 41, OGGI).collegati, true, 'i suoi ci sono: si mostrano');
+  const misti = righeSal({ sal: [s('a', 41), s('c', 0)] }, 41, OGGI);
+  assert.deepEqual([misti.collegati, misti.nota()], [true, 'Alcuni SAL non hanno ancora il fornitore.'], 'i suoi ci sono: si mostrano, e si dice che ne mancano');
+  assert.equal(r.nota(), 'Alcuni SAL non hanno ancora il fornitore.');
+  assert.equal(righeSal({ sal: [s('a', 41)] }, 41, OGGI).nota, undefined);
   // Chi non supervisiona riceve solo i SAL dei conteggi girati a lui: degli altri non si sa, e non si dice «nessuno».
   for (const sal of [[], [s('b', 42)]]) assert.equal(righeSal({ sal, supervisiona: false }, 41, OGGI).vuoto, 'Nessun SAL emesso di questo fornitore girato a te.');
   assert.equal(righeSal({ sal: [], supervisiona: true }, 41, OGGI).vuoto, 'Nessun SAL emesso.');
-  assert.equal(righeSal({ sal: [s('c', 0)], supervisiona: false }, 41, OGGI).collegati, false);
+  const mio = righeSal({ sal: [s('c', 0)], supervisiona: false }, 41, OGGI);
+  assert.deepEqual([mio.collegati, mio.porta.testo], [false, 'apri i tuoi SAL'], 'da lì trova solo i suoi');
   const pronto = s('p', 41, { pdf: 'x', invio: { a: 'A: prova@esempio.invalid', esito: '' } });
   assert.deepEqual(righeSal({ sal: [pronto, s('a', 41)], invioAttivo: true }, 41, OGGI).righe.map(x => x.titolo.replace(/\u00a0/g, ' ')).length, 1);
+  const fermo = righeSal({ sal: [pronto], invioAttivo: true }, 41, OGGI);
+  assert.deepEqual([fermo.righe.length, fermo.vuoto], [0, 'Ci sono SAL di questo fornitore non ancora inviati.']);
+  assert.equal(righeSal({ sal: [pronto, s('a', 41)], invioAttivo: true }, 41, OGGI).vuoto, 'Nessun SAL emesso.', 'con un SAL in vista la frase dei non inviati non serve');
   assert.equal(righeSal({ sal: [pronto], invioAttivo: true, posta: { letta: false } }, 41, OGGI).righe.length, 1, 'con la posta non letta non si sa: resta');
 });
 
@@ -151,6 +172,27 @@ test('7: Stato fatture, il filtro per numero si vede sempre nel campo e si togli
   assert.deepEqual(filtroFornitore('', f, FORNITORE_SCELTO), {});
   assert.deepEqual(filtroFornitore('', f, ''), {});
   assert.deepEqual(filtroFornitore('Beta', f, 'Alfa srl'), { fornitore: 'Beta' });
+});
+
+test('8: Stato fatture dal fornitore, le scadute per prime anche se stanno oltre la prima pagina', async () => {
+  const f = (numero, stato, data, scadenza) => ({ numero, stato, data, scadenza });
+  const pagine = [[f('a', 'Da pagare', '2026-12-20', '2027-01-20')], [f('b', 'Scaduta', '2026-10-30', '2026-11-30'), f('c', 'Da pagare', '2026-12-22', '')], [f('d', 'Scaduta, autorizzata', '2026-09-30', '2026-10-30')], [], [f('e', 'Scaduta', '2026-01-01', '2026-02-01')]];
+  const { cercaDelFornitore } = await import('../../modules/stato-fatture/servizio.js');
+  const chiesti = [];
+  const cerca = async p => { chiesti.push(p); const n = Number(p.continua || 0); return { righe: pagine[n], continua: n < 4 ? String(n + 1) : '', fornitore: { id: 41 } }; };
+  const r = await cercaDelFornitore({ idFornitore: 41 }, cerca);
+  assert.deepEqual(r.righe.map(x => x.numero), ['d', 'b', 'c', 'a']);
+  assert.deepEqual([chiesti.length, r.continua, r.fornitore.id], [4, '4', 41], 'quattro pagine, e si sa che continua');
+});
+
+test('9: «sp.» non si stacca dalla misura, e quanti in testa agli elenchi', async () => {
+  assert.equal(unitaAttaccate('Lastra, sp. 13 mm'), 'Lastra, sp.\u00a013\u00a0mm');
+  for (const x of ['Disp. 3 vie', 'sp. grosso']) assert.equal(unitaAttaccate(x), x);
+  globalThis.window = globalThis.window || { addEventListener() {}, dispatchEvent() {} };
+  globalThis.document = globalThis.document || { addEventListener() {}, getElementById: () => null, querySelector: () => null };
+  const { diChi } = await import('../../modules/magazzino/tutti.js');
+  assert.deepEqual([diChi('Alfa srl', 'ordini', 5), diChi('Alfa srl', 'ordini', 1), diChi('Alfa srl', 'arrivato', 7), diChi('Alfa srl', 'arrivato', 1), diChi('Alfa srl', 'ordini', null), diChi('Alfa srl', 'ordini', 0)],
+    ['Alfa srl · 5 ordini aperti', 'Alfa srl · 1 ordine aperto', 'Alfa srl · 7 bolle', 'Alfa srl · 1 bolla', 'Alfa srl', 'Alfa srl']);
 });
 
 test('6: quanti altri, e la partita IVA in testa', () => {

@@ -145,7 +145,7 @@ export function righeSal(dati, idFornitore, oggi = oggiRoma()) {
   const tutti = dati.sal || [];
   const suoi = partiti(dati).filter(x => x.idFornitore > 0 && x.idFornitore === idFornitore).sort((a, b) => perData(b.data, a.data));
   const mancano = tutti.some(x => !(x.idFornitore > 0));
-  const nonInviati = tutti.some(x => x.idFornitore > 0 && x.idFornitore === idFornitore);
+  const nonInviati = suoi.length === 0 && tutti.some(x => x.idFornitore > 0 && x.idFornitore === idFornitore);
   const collegati = suoi.length > 0 || nonInviati || (!dati.troncato && !mancano);
   return {
     ...riquadro(suoi.map(x => ({
