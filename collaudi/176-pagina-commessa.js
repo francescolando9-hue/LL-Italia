@@ -244,8 +244,7 @@ module.exports = {
         const c = await t.pagina.evaluate(SCANSIONE_TESTI);
         const tocca = nome.length === 3;
         const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
-        // Fino a cinque: qui la riga porta il fornitore, e con l'anno nelle date vanno a capo sia il titolo sia la riga grigia.
-        const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || !r.codaIntera);
+        const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || r.scesa || !r.codaIntera);
         registro.controlla(`${nome} ${tema}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere, pillola sola a sinistra`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
         if (tocca || nome === '1024') {
           const fianco = linee.filter(r => ['segnalazioni', 'bolle', ...(tocca ? [] : ['fatture'])].includes(r.riquadro) && r.sotto === false);

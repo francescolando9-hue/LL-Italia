@@ -41,7 +41,7 @@ const detto = fa => { const [a, m, g] = giorno(fa).split('-'); return a === gior
 function datiMagazzino() {
   const chi = id => ({ FornitoreRif: { Title: id === 41 ? 'Alfa Laterizi srl' : 'Beta Edilizia srl' }, FornitoreRifId: id });
   const ordine = (ID, fatto, consegna, fornitore = 41, x = {}) => ({
-    ID, Title: `ORDPROVA${ID}`, Commessa: PIENO, DataOrdine: `${giorno(fatto)}T12:00:00Z`, ConsegnaPrevista: consegna === null ? null : `${giorno(consegna)}T12:00:00Z`,
+    ID, Title: `ORD${giorno(fatto).replace(/-/g, '')}0${ID % 10}`, Commessa: PIENO, DataOrdine: `${giorno(fatto)}T12:00:00Z`, ConsegnaPrevista: consegna === null ? null : `${giorno(consegna)}T12:00:00Z`,
     Stato: 'Pending', ...chi(fornitore), Created: `${giorno(fatto)}T12:00:00Z`, ...x,
   });
   const Ordini = [

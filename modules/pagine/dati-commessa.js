@@ -45,16 +45,8 @@ export function righeSegnalazioni(segnalazioni, cantiere, io, adesso = new Date(
   })), 'f', FRASI.nessunaSegnalazione, false);
 }
 
-// «, uno con consegna prevista passata»: ciò che è in ritardo e sta oltre le prime tre righe.
-// O «, senza consegna prevista», se nessuna ce l'ha.
-function passateNascoste(nascoste) {
-  const n = nascoste.filter(r => r.pillola === 'Passata').length;
-  if (n === 0) return nascoste.every(r => r.senzaConsegna) ? ', senza consegna prevista' : '';
-  const chi = nascoste.length === 1 ? '' : n === nascoste.length ? 'tutti ' : n === 1 ? 'uno ' : `${n} `;
-  return `, ${chi}con consegna prevista passata`;
-}
 export function righeOrdini(risposta, cantiere, oggi = oggiRoma()) {
-  return { ...base.righeOrdini(risposta, oggi, cantiere), vuoto: FRASI.nessunOrdine, eccezioni: passateNascoste };
+  return { ...base.righeOrdini(risposta, oggi, cantiere), vuoto: FRASI.nessunOrdine };
 }
 
 // Dalla più vecchia: è quella che aspetta di più.

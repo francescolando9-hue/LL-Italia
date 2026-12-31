@@ -59,10 +59,18 @@ export const riquadro = (righe, genere, vuoto, tagliato) => ({ righe, quanti: ta
 export const perData = (a, b) => String(a || '').localeCompare(String(b || ''));
 
 export const SENZA_FORNITORE = 'fornitore non indicato';
+// «, uno con consegna prevista passata»: ciò che è in ritardo e sta oltre le prime tre righe.
+// O «, senza consegna prevista», se nessuna ce l'ha.
+function passateNascoste(nascoste) {
+  const n = nascoste.filter(r => r.pillola === 'Passata').length;
+  if (n === 0) return nascoste.every(r => r.senzaConsegna) ? ', senza consegna prevista' : '';
+  const chi = nascoste.length === 1 ? '' : n === nascoste.length ? 'tutti ' : n === 1 ? 'uno ' : `${n} `;
+  return `, ${chi}con consegna prevista passata`;
+}
 export function righeOrdini({ ordini = [], troncato = false }, oggi = oggiRoma(), cantiere = '') {
   const inFila = ordini.map(o => ({ o, tardi: passata(o, oggi), consegna: o.consegnaPrevista ? giorno(o.consegnaPrevista) : '9999' }))
     .sort((a, b) => (b.tardi - a.tardi) || perData(a.consegna, b.consegna) || perData(b.o.data, a.o.data) || b.o.id - a.o.id);
-  return riquadro(inFila.map(({ o, tardi }) => {
+  return { eccezioni: passateNascoste, ...riquadro(inFila.map(({ o, tardi }) => {
     const prima = nonArrivate(o)[0] || o.righe[0];
     const commessa = cantiere || o.commessa;
     const primo = prima ? unitaAttaccate(prima.articolo || '—') : '';
@@ -79,7 +87,7 @@ export function righeOrdini({ ordini = [], troncato = false }, oggi = oggiRoma()
       meta: [cantiere ? o.fornitore || SENZA_FORNITORE : o.commessa, o.consegnaPrevista ? `consegna ${breve(o.consegnaPrevista, oggi)}` : 'senza consegna prevista'].filter(Boolean),
       href: commessa ? ordineHref(commessa, o) : '',
     };
-  }), 'm', NESSUN_ORDINE, troncato);
+  }), 'm', NESSUN_ORDINE, troncato) };
 }
 
 // `lettura`: { bolle, nonLette, troncate }: le bolle in arrivo, ognuna con la sua `commessa`, e i cantieri di cui

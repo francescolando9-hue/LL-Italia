@@ -73,14 +73,15 @@
   .pu-sola .pu-griglia { grid-template-columns: minmax(0, 1fr); }
   .pu-capo, .pu-riga, .pu-altri, .pu-vuoto, .pu-errore { padding-left: 20px; padding-right: 20px; }
 }
-/* Al telefono una riga d'ordine sta in quattro linee (Designer, 30/12/2026): «Passata» a destra accanto al numero o, se
-   non ci sta, sotto il titolo a sinistra; il nome dell'articolo su una linea sola, accorciato, con «e altri 2» sempre intero. */
+/* «Passata» a destra accanto al numero, anche quando il titolo va su due linee; se non ci sta, sotto a sinistra. */
+.pu-ordine .pu-uno { justify-content: flex-start; column-gap: 0; margin-left: -14px; }
+.pu-ordine .pu-uno :is(b, .pu-pezzi) { display: contents; }
+.pu-ordine .pu-uno .pu-pezzo { font-size: 17px; font-weight: 600; }
+.pu-ordine .pu-uno .pu-pezzo:last-child { flex: 1 0 auto; }
+.pu-ordine .pu-pillola { margin-left: 14px; }
+/* Al telefono una riga d'ordine sta in quattro linee (Designer, 30/12/2026): il nome dell'articolo su una linea sola,
+   accorciato, con «e altri 2» sempre intero. */
 @media (max-width: 1023px) {
-  .pu-ordine .pu-uno { justify-content: flex-start; column-gap: 0; margin-left: -14px; }
-  .pu-ordine .pu-uno :is(b, .pu-pezzi) { display: contents; }
-  .pu-ordine .pu-uno .pu-pezzo { font-size: 17px; font-weight: 600; }
-  .pu-ordine .pu-uno .pu-pezzo:last-child { flex: 1 0 auto; }
-  .pu-ordine .pu-pillola { margin-left: 14px; }
   .pu-ordine .pu-cosa { display: flex; }
   .pu-ordine .pu-inizio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pu-ordine .pu-fine { flex: none; white-space: pre; }

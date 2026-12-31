@@ -195,7 +195,7 @@ const SCANSIONE_DISTANZE = () => {
 };
 
 // Le righe delle pagine «Fornitore» e «Commessa» (0.85.0): per ognuna quante linee di testo ha, se il «·» resta in
-// fondo a una linea, se la pillola sta sotto il titolo o accanto, se da sola su una linea non parte da sinistra, e se la coda («e altri 2») si legge intera.
+// fondo a una linea, se la pillola sta sotto il titolo o accanto, se da sola su una linea non parte da sinistra (`storta`) o aveva posto accanto al titolo (`scesa`), e se la coda («e altri 2») si legge intera.
 const SCANSIONE_RIGHE = () => [...document.querySelectorAll('.pu-riga')].map(riga => {
   const testi = riga.querySelector('.pu-testi');
   const rettangoli = [];
@@ -222,12 +222,18 @@ const SCANSIONE_RIGHE = () => [...document.querySelectorAll('.pu-riga')].map(rig
   const uno = riga.querySelector('.pu-uno .pu-pezzo').getBoundingClientRect();
   const p = pillola && pillola.getBoundingClientRect();
   const sola = p && [...riga.querySelectorAll('.pu-uno .pu-pezzo')].every(x => { const q = x.getBoundingClientRect(); return q.bottom <= p.top + 1 || q.top >= p.bottom - 1; });
+  // Quanto è largo davvero l'ultimo pezzo del titolo: la sua scatola può arrivare fino in fondo.
+  const ultimo = document.createRange();
+  ultimo.selectNodeContents([...riga.querySelectorAll('.pu-uno .pu-pezzo')].pop());
+  const destra = Math.max(...[...ultimo.getClientRects()].filter(x => x.width > 1).map(x => x.right));
+  const scesa = Boolean(sola) && riga.matches('.pu-ordine') && destra + 14 + p.width <= testi.getBoundingClientRect().right;
   const fine = riga.querySelector('.pu-fine');
   const f = fine && fine.getBoundingClientRect();
   return {
     riquadro: (riga.closest('[data-riquadro]') || { dataset: {} }).dataset.riquadro || '',
     linee,
     appesi,
+    scesa,
     storta: Boolean(sola) && Math.abs(p.left - sinistra) > 2,
     sotto: pillola ? pillola.getBoundingClientRect().top >= uno.bottom - 1 : null,
     codaIntera: !fine || (f.right <= testi.getBoundingClientRect().right + 1 && fine.scrollWidth <= Math.ceil(f.width) + 1),

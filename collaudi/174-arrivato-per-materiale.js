@@ -233,7 +233,7 @@ module.exports = {
 
     registro.titolo('7 bis Le quantità, scritte in un modo solo in tutto il Magazzino');
     const caricoData = (id, articolo, quantita, unita) => ({ id, idClient: `prova-${id}`, articolo, quantita, unita, fornitore: 'Alfa Laterizi srl', idFornitore: 41, bolla: `N${id}`, fase: 'Murature', natura: 'Materiale', arrivato: '2026-12-08' });
-    perData = [caricoData(801, 'Colla per blocchi', 140, 'sacco'), caricoData(802, 'Paraspigoli zincati', null, 'pz'), caricoData(803, 'Sabbia lavata', 0.1234, 'm³'), caricoData(804, 'Elettroventilatore precablato', null, 'pz'), caricoData(805, 'Malta inventata', 1250.5, 'sacco')];
+    perData = [caricoData(801, 'Colla per blocchi', 140, 'sacco'), caricoData(802, 'Paraspigoli zincati', null, 'pz'), caricoData(803, 'Sabbia lavata inventata, sp. 10 mm', 0.1234, 'm³'), caricoData(804, 'Elettroventilatore precablato', null, 'pz'), caricoData(805, 'Malta inventata', 1250.5, 'sacco')];
     const rigaOrdine = (articolo, ordinata, arrivata, unita) => ({ articolo, ordinata, arrivata, manca: ordinata === null ? null : Math.max(0, ordinata - arrivata), unita });
     ordiniData = [{ id: 901, data: '2026-12-01', numero: 'ORD-901', fornitore: 'Alfa Laterizi srl', idFornitore: 41, consegnaPrevista: null, arrivate: 0,
       righe: [rigaOrdine('Colla per blocchi', 10, 4, 'sacco'), rigaOrdine('Malta inventata dal nome lungo', null, 1250.5, 'sacco'), rigaOrdine('Mattoni', 1, 0, 'bancale'), rigaOrdine('Malta', 2500.5, 1250.5, 'sacco')] }];
@@ -272,6 +272,10 @@ module.exports = {
       await vai(F, '#/magazzino/MNG/arrivato', '.mg-tabella tbody tr');
       const date = await misura(f, 'tr[data-arrivo] > td:first-child', 'td');
       registro.controlla(`${larga}, «Per data»: la data intera, su una riga`, date.length === 5 && intere(date), JSON.stringify(date));
+      if (larga === 1024) {
+        const nomi = await f.$$eval('tr[data-arrivo] .mg-arr-nome', x => x.map(n => [n.textContent, n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1]));
+        registro.controlla('1024, «Per data»: il nome sta su due righe, intero', nomi.length === 5 && nomi.every(n => n[1]), JSON.stringify(nomi));
+      }
       await vai(F, '#/magazzino/MNG/fornitori', '.mg-pf-pc');
       await f.click('tr.mg-tr-fornitore > td:nth-child(2)');
       const teste = await f.$$eval('.mg-pf-materiali th', x => x.map(h => h.textContent).join('|'));

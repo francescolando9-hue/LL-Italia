@@ -65,7 +65,7 @@ module.exports = {
     await vai(P, PAGINA, PRONTA);
     const uno = await leggi(p);
     registro.controlla('riquadri, conteggi e code', JSON.stringify(uno.map(breve)) === JSON.stringify([
-      'Ordini aperti · 5 › | 3 | e altri 2', 'Arrivato › | 3 | e altre 4', 'Fatture da pagare · 12 › | 3 | e altre 9', 'SAL emessi | 0 | I SAL non si leggono ancora per fornitore: apri tutti i SAL ›',
+      'Ordini aperti · 5 › | 3 | e altri 2, senza consegna prevista', 'Arrivato › | 3 | e altre 4', 'Fatture da pagare · 12 › | 3 | e altre 9', 'SAL emessi | 0 | I SAL non si leggono ancora per fornitore: apri tutti i SAL ›',
     ]), JSON.stringify(uno.map(breve)));
     registro.controlla('SAL non collegati: il titolo è testo, «apri tutti i SAL ›» porta agli emessi senza filtro', uno[3].href === '' && await p.$$eval('[data-riquadro="sal"] a', x => x.map(a => `${a.innerText.replace(/\s+/g, ' ')} ${a.getAttribute('href')}`).join()) === 'apri tutti i SAL › #/sal/emessi');
     const [ordini, arrivi, fatture] = uno;
@@ -234,7 +234,7 @@ module.exports = {
           const c = await t.pagina.evaluate(SCANSIONE_TESTI);
           const tocca = nome.length === 3;
           const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
-          const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || !r.codaIntera);
+          const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || r.storta || r.scesa || !r.codaIntera);
           registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere, pillola sola a sinistra`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
           if (nome === '1024' && h === PAGINA) {
             const pillole = linee.filter(r => r.riquadro === 'fatture').map(r => r.sotto);

@@ -300,6 +300,13 @@ div.mg-evidenza::before { content: ""; position: absolute; left: 0; top: 0; bott
 .mg-arr-nome { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Accanto a «Quantità non indicata» a 1024 del nome restavano quattro lettere: sta su due righe. */
 .mg-arr-cosa:has(> .mg-mat-senza-q) > .mg-arr-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+/* Sotto i 1280 il nome sta su due righe e la quantità sotto: affiancati, del nome restava troppo poco e si perdeva
+   la misura («Blocchi cellulari…»; Designer, 31/12/2026). */
+@media (max-width: 1279px) {
+  tr[data-arrivo] .mg-arr-cosa { flex-direction: column; align-items: center; gap: 0; }
+  tr[data-arrivo] .mg-arr-cosa > [aria-hidden] { display: none; }
+  tr[data-arrivo] .mg-arr-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; white-space: normal; }
+}
 .mg-arr-quanto, .mg-arr-altri { flex: none; white-space: nowrap; }
 .mg-trovato { font-weight: 600; }
 .mg-arr-riga .mg-da-confermare { font-size: 14px; line-height: 1.3; }

@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import {
   righeOrdini, righeArrivi, righeFatture, righeSal, altri, partitaIvaScritta,
 } from '../../modules/pagine/dati.js';
+import { righeHtml } from '../../modules/pagine/riquadri.js';
 import { paginaFornitore, moduliFornitore } from '../../core/pagina-fornitore.js';
 import { filtroFornitore, FORNITORE_SCELTO } from '../../modules/stato-fatture/servizio.js';
 import { fornitoreHtml } from '../../modules/magazzino/fornitori.js';
@@ -81,6 +82,15 @@ test('2: gli ordini', () => {
 });
 
 const carico = (id, x) => ({ id, commessa: 'SNZ2.2', fornitore: 'Alfa', idFornitore: 41, natura: 'Materiale', unita: 'sacco', quantita: 60, articolo: 'Colla', arrivato: '2026-12-22', bolla: '1204', idClient: `CHIAVE-${id}`, ...x });
+test('4 bis: gli ordini nascosti, come nella pagina «Commessa»', () => {
+  const ordine = (id, consegnaPrevista) => ({ id, data: '2026-12-01', numero: `ORD${id}`, commessa: 'MNG', consegnaPrevista, righe: [{ articolo: 'Tubo', ordinata: 1, arrivata: 0, manca: 1 }] });
+  const coda = ordini => righeHtml(righeOrdini({ ordini }, OGGI)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().split(' › ').pop();
+  const tardi = [1, 2, 3, 4].map(n => ordine(n, '2026-12-0' + n));
+  assert.match(coda(tardi), /e un altro, con consegna prevista passata$/);
+  assert.match(coda([...tardi.slice(0, 3), ordine(8, ''), ordine(9, '')]), /e altri 2, senza consegna prevista$/);
+  assert.match(righeHtml(righeOrdini({ ordini: tardi, troncato: true }, OGGI)), />e altri<\/p>$/);
+});
+
 test('3: gli arrivi', () => {
   const carichi = [
     carico(1), carico(2, { articolo: 'Rete', unita: 'pz', quantita: 3 }), carico(3, { articolo: 'Trasporto', natura: 'Prestazione' }),
