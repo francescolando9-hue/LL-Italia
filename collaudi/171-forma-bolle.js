@@ -194,6 +194,16 @@ module.exports = {
     registro.controlla('fuori dal periodo scelto: la frase dice «negli ultimi 7 giorni»', (await ids(f)).length === 0 && await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» negli ultimi 7 giorni.' && await testo(f, '#mg-bol-conto') === '0 di 7 bolle', await testo(f, '.mg-arr-niente'));
     await giorno(f, 'oggi');
     registro.controlla('con «Oggi»: la frase dice «oggi»', await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» oggi.', await testo(f, '.mg-arr-niente'));
+    // Ieri il banco non ha bolle, e senza bolle la frase è un'altra: una, solo qui.
+    BOLLE.push(bolla(11, 1, '09:00', 'Nuova', 'Caposquadra Uno'));
+    await vai(F, B, '#mg-bolle-elenco .mg-scheda');
+    await f.waitForTimeout(500);
+    await giorno(f, 'ieri');
+    await cerca('vecchio pezzo');
+    registro.controlla('con «Ieri»: la frase dice «ieri»', await testo(f, '.mg-arr-niente') === 'Nessuna bolla con «vecchio pezzo» ieri.', await testo(f, '.mg-arr-niente'));
+    BOLLE.pop();
+    await pronta(F);
+    await cerca('vecchio pezzo');
     await giorno(f, 'tutte');
     registro.controlla('con «Tutte» la bolla fuori periodo si trova', (await ids(f)).length === 1);
     await cerca('niente di questo');

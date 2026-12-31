@@ -1365,3 +1365,6 @@ a.vedi-tutti:hover, a.vedi-tutti:focus-visible { text-decoration: underline; }
    testo selezionato. */
 .sf-trascina, .sf-trascina * { cursor: col-resize !important; user-select: none !important; }
 .sf-trascina iframe { pointer-events: none; }
+/* Il nome di un cantiere che apre la sua pagina (0.85.0): zona da toccare intera, staccata dalla prima riga sotto. */
+.segn-vai-cantiere { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.segn-vai-cantiere:hover { text-decoration: underline; }

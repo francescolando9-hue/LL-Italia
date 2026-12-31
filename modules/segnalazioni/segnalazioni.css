@@ -379,7 +379,5 @@ details.scheda.segn-rifiutati > summary::after { content: none; }
   text-align: left;
   cursor: pointer;
 }
-/* Il nome di un cantiere che apre la sua pagina (0.85.0): zona da toccare intera, staccata dalla prima riga sotto. */
-.segn-vai-cantiere { display: inline-flex; align-items: center; min-height: 56px; color: var(--app-bordo-azione); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-.segn-vai-cantiere:hover { text-decoration: underline; }
+/* Il nome del cantiere che apre la sua pagina (`.segn-vai-cantiere`) sta in core/ui.css: serve anche a Foto. */
 .segn-tocca-cantiere h3:has(.segn-vai-cantiere) { padding-top: 0; padding-bottom: 8px; }

@@ -27,6 +27,8 @@ const PERSONE = {
   fatture: ['stato-fatture'],
   sal: ['sal'],
   girati: ['segnalazioni', 'sal'],
+  segnalazioni: ['segnalazioni'],
+  foto: ['foto'],
   niente: ['bolle'],
 };
 
@@ -107,8 +109,9 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
     personeIniziali: Object.entries(PERSONE).map(([nome, moduli]) => ({ nome: `Persona ${nome}`, ufficio: '', tipo: 'persona', moduli, ruoli: ['firma', 'apre', 'riceve'] })),
   });
   // Cosa cambia da un caso all'altro: `guasti` i moduli (o `modulo/azione`) che non rispondono, `spenti` quelli che
-  // il server dice spenti mentre il dispositivo li crede accesi, `ferme` le risposte trattenute.
-  const stato = { guasti: [], spenti: [], ferme: null, richieste: [] };
+  // il server dice spenti mentre il dispositivo li crede accesi, `ferme` le risposte trattenute, `nonInviati` i SAL pronti
+  // e non ancora partiti.
+  const stato = { guasti: [], spenti: [], ferme: null, richieste: [], nonInviati: false };
   const anagrafica = creaAnagraficaFornitori({
     ora: Date.now,
     interroga: async () => ({ righe: [{ PartitaIva: 'IT00000000001', IdLista: 41, IdListaGruppo: null, Nome: 'Alfa Laterizi srl' }, { PartitaIva: 'IT00000000002', IdLista: 42, IdListaGruppo: null, Nome: 'Beta Edilizia srl' }] }),
@@ -177,7 +180,14 @@ async function creaBancoCommessa({ browser, indirizzo, flow, aiuto }) {
     if (stato.guasti.includes(modulo) || stato.guasti.includes(`${modulo}/${azione}`)) {
       return { stato: 502, corpo: { esito: { 'stato-fatture': 'lista_non_letta', foto: 'errore_lettura_foto', segnalazioni: 'errore_lettura_elenco' }[modulo] || 'errore_lista' } };
     }
-    if (modulo === 'sal') return sal.gestisci(d, { registra: () => {} });
+    if (modulo === 'sal') {
+      const r = await sal.gestisci(d, { registra: () => {} });
+      if (stato.nonInviati && azione === 'emessi') {
+        r.corpo.invioAttivo = true;
+        for (const x of r.corpo.sal) Object.assign(x, { pdf: 'prova.pdf', invio: { a: 'A: prova@esempio.invalid', esito: '' } });
+      }
+      return r;
+    }
     if (modulo === 'magazzino') return magazzino.gestisci(d, {});
     if (modulo === 'stato-fatture') return fatture.gestisci(d, {});
     return regole.leggi(d, archivio, { token: TOKEN, identita });

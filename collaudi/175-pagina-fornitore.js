@@ -20,9 +20,12 @@
 //      c'è e porta alla Home;
 //   9  a 360, 390, 1024, 1536 e 1920, chiaro e scuro: niente di lato, contrasti ≥ 4,5, testi ≥ 14 px, comandi alti
 //      almeno 56 dove si tocca; una colonna al telefono, due da PC; una risposta che arriva dopo il cambio di pagina non
-//      disegna; nessun errore in console oltre ai 4xx/5xx voluti.
-const { creaBancoFornitore, pc, telefono } = require('./banco-fornitore');
-const { SCANSIONE_TESTI } = require('./scansioni');
+//      disegna; nessun errore in console oltre ai 4xx/5xx voluti;
+//   10 (0.85.0) una riga che non si apre dice perché, anche se le bolle non si leggono; «Aggiornato alle» solo con dati
+//      del fornitore; quanti in testa a ordini e arrivi; dallo Stato fatture «Indietro» riporta qui e le scadute sono
+//      prime; un ordine al telefono sta in 4 linee, nessun «·» in fondo, a 1024 le pillole delle fatture tutte sotto.
+const { creaBancoFornitore, pc, telefono, detto } = require('./banco-fornitore');
+const { SCANSIONE_TESTI, SCANSIONE_RIGHE } = require('./scansioni');
 
 const piano = t => String(t || '').replace(/[\s\u00a0]+/g, ' ').trim();
 
@@ -49,6 +52,7 @@ module.exports = {
       href: b.querySelector('.pu-capo').getAttribute('href') || '',
       righe: [...b.querySelectorAll('.pu-riga')].map(r => ({ testo: r.innerText, href: r.getAttribute('href') || '', scheda: r.getAttribute('target') || '' })),
       coda: (b.querySelector('.pu-altri, .pu-vuoto, .pu-errore span') || { innerText: '' }).innerText,
+      nota: (b.querySelector('.pu-nota') || { innerText: '' }).innerText,
       errore: Boolean(b.querySelector('.pu-errore')),
     }))).then(x => x.map(b => ({ ...b, titolo: piano(b.titolo), coda: piano(b.coda), righe: b.righe.map(r => ({ ...r, testo: piano(r.testo) })) })));
     const breve = b => `${b.titolo} | ${b.righe.length} | ${b.coda}`;
@@ -65,10 +69,10 @@ module.exports = {
     ]), JSON.stringify(uno.map(breve)));
     registro.controlla('SAL non collegati: il titolo è testo, «apri tutti i SAL ›» porta agli emessi senza filtro', uno[3].href === '' && await p.$$eval('[data-riquadro="sal"] a', x => x.map(a => `${a.innerText.replace(/\s+/g, ' ')} ${a.getAttribute('href')}`).join()) === 'apri tutti i SAL › #/sal/emessi');
     const [ordini, arrivi, fatture] = uno;
-    registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine del 02\/12 · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 articoli SNZ2\.2 · consegna prevista 18\/12/.test(ordini.righe[0].testo), ordini.righe[0].testo);
-    registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo; il trasporto non si conta', /60 sacchi, e un altro materiale/.test(arrivi.righe[0].testo) && arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata il 15\/12/.test(arrivi.righe[1].testo), JSON.stringify(arrivi.righe));
-    registro.controlla('fatture: le scadute per prime, la copia in un\'altra scheda, senza copia testo', /^Fattura n\. 7001 Scaduta, autorizzata/.test(fatture.righe[0].testo) && fatture.righe[0].href === ''
-      && /^Fattura n\. 7003 Scaduta .*scaduta il 30\/11/.test(fatture.righe[1].testo) && /7003\.pdf$/.test(fatture.righe[1].href) && fatture.righe[1].scheda === '_blank' && !/scaduta/.test(fatture.righe[2].testo), JSON.stringify(fatture.righe));
+    registro.controlla('primo ordine: quello passato, col primo articolo', /^Ordine (del |dell')\S+ · n\. \S+ Passata Lastra in cartongesso idrorepellente, sp\. 13 mm, e altri 2 articoli SNZ2\.2 · consegna prevista /.test(ordini.righe[0].testo) && ordini.righe[0].testo.includes(detto('2026-12-02')) && ordini.righe[0].testo.endsWith(`consegna prevista ${detto('2026-12-18')} ›`), ordini.righe[0].testo);
+    registro.controlla('arrivi: 1204 e 1190 si aprono sulla foto, 1183 è testo; il trasporto non si conta', /60 sacchi, e un altro materiale/.test(arrivi.righe[0].testo) && arrivi.righe.map(r => r.href).join() === '#/magazzino/SNZ2.2/bolle?bolla=501,#/magazzino/MAR/bolle?bolla=502,' && /SNZ2\.2, MAR · arrivata (il |l')/.test(arrivi.righe[1].testo) && arrivi.righe[1].testo.includes(detto('2026-12-15')) && arrivi.righe[2].testo.endsWith('· foto non trovata'), JSON.stringify(arrivi.righe));
+    registro.controlla('fatture: le scadute per prime, la copia in un\'altra scheda, senza copia testo', /^Fattura n\. 7001 Scaduta, autorizzata .* · senza copia$/.test(fatture.righe[0].testo) && fatture.righe[0].href === ''
+      && /^Fattura n\. 7003 Scaduta .*scaduta (il |l')/.test(fatture.righe[1].testo) && fatture.righe[1].testo.includes(detto('2026-11-30')) && fatture.nota === 'Le fatture si aprono solo dalla rete dell\'ufficio.' && /7003\.pdf$/.test(fatture.righe[1].href) && fatture.righe[1].scheda === '_blank' && !/scaduta/.test(fatture.righe[2].testo), JSON.stringify(fatture.righe));
     const testa = piano(await p.$eval('#pu-testa', x => x.innerText));
     registro.controlla('nome, partita IVA e stesso gruppo', testa === 'Alfa Laterizi srl P. IVA 00000000001 Stesso gruppo, altra partita IVA: Alfa Austria GmbH ›', testa);
     registro.controlla('l\'altra partita IVA porta alla sua pagina', await p.$eval('.pu-gemella a', a => a.getAttribute('href')) === '#/fornitore/45');
@@ -84,15 +88,18 @@ module.exports = {
       registro.controlla(`${numero}: si apre lui`, riga.includes(numero.replace(/^ORD/, '')) || riga.includes(numero), riga);
     }
     await vai(P, ordini.href, '#mg-corpo .pu-riga');
-    registro.controlla('«Ordini aperti» in tutti i cantieri: cinque', (await p.$$('#mg-corpo .pu-riga')).length === 5 && piano(await p.$eval('.pu-di-chi', x => x.innerText)) === 'Alfa Laterizi srl' && await p.$eval('#mg-cantiere', x => x.selectedOptions[0].textContent) === 'Tutti i cantieri');
+    registro.controlla('«Ordini aperti» in tutti i cantieri: cinque', (await p.$$('#mg-corpo .pu-riga')).length === 5 && piano(await p.$eval('.pu-di-chi', x => x.innerText)) === 'Alfa Laterizi srl · 5 ordini aperti' && await p.$eval('#mg-cantiere', x => x.selectedOptions[0].textContent) === 'Tutti i cantieri');
     await vai(P, arrivi.href, '#mg-corpo .pu-riga');
-    registro.controlla('«Arrivato» in tutti i cantieri: sette bolle', (await p.$$('#mg-corpo .pu-riga')).length === 7);
+    registro.controlla('«Arrivato» in tutti i cantieri: sette bolle', (await p.$$('#mg-corpo .pu-riga')).length === 7 && piano(await p.$eval('.pu-di-chi', x => x.innerText)) === 'Alfa Laterizi srl · 7 bolle');
     await p.selectOption('#mg-cantiere', 'MNG');
     await p.waitForSelector('tr.mg-tr-fornitore.mg-aperta', { timeout: 8000 }).catch(() => {});
     registro.controlla('scelto un cantiere, si resta sul fornitore', (await p.evaluate(() => location.hash)) === '#/magazzino/MNG/fornitori?fornitore=41' && Boolean(await p.$('tr.mg-tr-fornitore.mg-aperta')));
     await vai(P, fatture.href, '.sf-pc-riga');
     const ricerca = await p.evaluate(() => ({ righe: document.querySelectorAll('.sf-pc-riga').length, stato: document.querySelector('#sf-stato').value, nome: document.querySelector('#sf-fornitore').value, nota: Boolean(document.querySelector('#sf-principale:not(.nascosto)')) }));
     registro.controlla('«Fatture da pagare»: dodici, col filtro in vista', ricerca.righe === 12 && ricerca.stato === 'Ancora da pagare' && ricerca.nome === 'Alfa Laterizi srl' && !ricerca.nota, JSON.stringify(ricerca));
+    const prime = await p.$$eval('.sf-pc-riga', x => x.slice(0, 3).map(r => r.innerText));
+    registro.controlla('10 le scadute per prime, dalla più vecchia', /7001/.test(prime[0]) && /7003/.test(prime[1]) && !/Scaduta/.test(prime[2]), JSON.stringify(prime));
+    registro.controlla('10 «Indietro» riporta al fornitore', await p.$eval('#indietro', a => a.getAttribute('href')).catch(() => '') === PAGINA);
     await p.selectOption('#sf-cantiere', 'MAR');
     await p.click('#sf-cerca');
     await p.waitForFunction(() => document.querySelectorAll('.sf-pc-riga').length === 2, null, { timeout: 8000 }).catch(() => {});
@@ -116,6 +123,15 @@ module.exports = {
     await p.waitForFunction(() => !document.querySelector('.pu-errore') && document.querySelectorAll('[data-riquadro="fatture"] .pu-riga').length === 3, null, { timeout: 8000 }).catch(() => {});
     registro.controlla('«Riprova» rilegge solo quelle', (await leggi(p))[2].righe.length === 3 && stato.richieste.every(r => r.modulo === 'stato-fatture'), JSON.stringify(stato.richieste));
 
+    stato.guasti = ['magazzino/bolle'];
+    await vai(P, PAGINA, PRONTA);
+    const senzaBolle = (await leggi(p))[1];
+    registro.controlla('10 bolle non lette: gli arrivi restano, senza collegamento, e lo dicono', senzaBolle.righe.length === 3 && senzaBolle.righe.every(r => r.href === '' && r.testo.endsWith('· foto non lette adesso')), JSON.stringify(senzaBolle.righe));
+    stato.guasti = ['magazzino', 'stato-fatture'];
+    await vai(P, PAGINA, '.pu-errore');
+    registro.controlla('10 niente del fornitore si legge: nessun «Aggiornato alle»', piano(await p.$eval('#pu-piede', x => x.innerText)) === '' && (await leggi(p)).map(b => b.errore).join() === 'true,true,true,false', await p.$eval('#pu-piede', x => x.innerText));
+    stato.guasti = [];
+
     registro.titolo('4 Chi ha meno moduli');
     for (const [persona, attesi, moduli] of [['fatture', 'fatture', ['stato-fatture']], ['magazzino', 'ordini,arrivato', ['magazzino']], ['due', 'ordini,arrivato,fatture', ['magazzino', 'stato-fatture']]]) {
       const t = await dispositivo(persona, pc(1536));
@@ -138,7 +154,7 @@ module.exports = {
     registro.titolo('5 Casi vuoti');
     for (const h of ['#/fornitore/999', '#/fornitore/abc', '#/fornitore']) {
       await vai(P, h, '[data-caso="fornitore_sconosciuto"]');
-      registro.controlla(`${h}: non è nell'anagrafica`, /Questo fornitore non è nell'anagrafica\./.test(piano(await p.$eval('#vista', x => x.innerText))) && (await leggi(p)).length === 0);
+      registro.controlla(`${h}: non è nell'anagrafica`, /Questo fornitore non è nell'anagrafica: avvisa Francesco\./.test(piano(await p.$eval('#vista', x => x.innerText))) && (await leggi(p)).length === 0);
     }
     await vai(P, '#/fornitore/42', PRONTA);
     const vuoto = (await leggi(p)).map(b => b.coda);
@@ -167,7 +183,7 @@ module.exports = {
     stato.salCollegati = true;
     await vai(P, PAGINA, PRONTA);
     const sal = (await leggi(p))[3];
-    registro.controlla('due SAL, dal più recente', sal.righe.length === 2 && /^SAL n\. 4 SNZ2\.2 · emesso il 05\/12/.test(sal.righe[0].testo) && sal.href === '#/sal/emessi?idFornitore=41', JSON.stringify(sal));
+    registro.controlla('due SAL, dal più recente', sal.righe.length === 2 && /^SAL n\. 4 SNZ2\.2 · emesso (il |l')/.test(sal.righe[0].testo) && sal.righe[0].testo.includes(detto('2026-12-05')) && sal.nota === 'Alcuni SAL non hanno ancora il fornitore.' && sal.href === '#/sal/emessi?idFornitore=41', JSON.stringify(sal));
     await p.goto(`${app.indirizzo}/index.html${sal.href}`);
     await p.reload();
     await p.waitForSelector('#sal-filtro-fornitore');
@@ -217,6 +233,13 @@ module.exports = {
           });
           const c = await t.pagina.evaluate(SCANSIONE_TESTI);
           const tocca = nome.length === 3;
+          const linee = await t.pagina.evaluate(SCANSIONE_RIGHE);
+          const lunghe = linee.filter(r => (tocca && r.linee > 4) || r.appesi || !r.codaIntera);
+          registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: ${tocca ? 'al più 4 linee, ' : ''}nessun «·» in fondo, code intere`, linee.length > 0 && lunghe.length === 0, JSON.stringify(lunghe));
+          if (nome === '1024' && h === PAGINA) {
+            const pillole = linee.filter(r => r.riquadro === 'fatture').map(r => r.sotto);
+            registro.controlla(`1024 ${tema}: le pillole delle fatture tutte sotto il titolo`, pillole.join() === 'true,true,true', pillole.join());
+          }
           registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: niente di lato, colonne e altezze`, m.largo === 0 && !m.scorre && (h !== PAGINA || m.colonne === (tocca ? 1 : 2)) && (!tocca || m.minimo >= 56), JSON.stringify(m));
           registro.controlla(`${nome} ${tema} ${h.split('/')[1]}: contrasti e corpi`, c.guasti.length === 0 && c.piccoli.length === 0, JSON.stringify([c.guasti, c.piccoli]));
         }

@@ -81,11 +81,6 @@
   .pu-ordine .pu-uno .pu-pezzo { font-size: 17px; font-weight: 600; }
   .pu-ordine .pu-uno .pu-pezzo:last-child { margin-right: 12px; }
   .pu-ordine .pu-pillola { margin-left: auto; }
-  .pu-ordine:has(.pu-pillola) .pu-cosa { display: flex; }
-  .pu-ordine:has(.pu-pillola) .pu-inizio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pu-ordine:has(.pu-pillola) .pu-fine { flex: none; white-space: pre; }
-}
-@media (max-width: 379px) {
   .pu-ordine .pu-cosa { display: flex; }
   .pu-ordine .pu-inizio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pu-ordine .pu-fine { flex: none; white-space: pre; }
