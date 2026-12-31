@@ -233,7 +233,7 @@ function vista(el, sotto, parametri) {
         <nav class="mg-segmenti" aria-label="Parti del Magazzino">
           ${VISTE.map(v => `<a href="${ROTTA}/${encodeURIComponent(cod)}/${v.id}" class="mg-segmento"${v.id === quale ? ' aria-current="page"' : ''}>${e(v.titolo)}</a>`).join('')}
         </nav>${quale === 'bolle' ? `<label class="mg-filtro mg-filtro-giorno"><span class="mg-k">Giorno</span>
-          <select id="mg-giorno" aria-label="Giorno">${GIORNI.map(g => `<option value="${g.id}"${g.id === GIORNO_INIZIALE ? ' selected' : ''}>${e(g.titolo)}</option>`).join('')}</select>
+          <select id="mg-giorno" aria-label="Giorno">${GIORNI.map(g => `<option value="${g.id}"${g.id === giornoChiesto(parametri) ? ' selected' : ''}>${e(g.titolo)}</option>`).join('')}</select>
         </label>` : ''}
       </div>
       <div id="mg-corpo" aria-live="polite"><p class="mg-attesa">Sto leggendo…</p></div>
@@ -419,6 +419,11 @@ export const GIORNI = [
   { id: 'tutte', titolo: 'Tutte' },
 ];
 export const GIORNO_INIZIALE = 'settimana';
+// `?giorno=tutte` (dalla 0.84.0): chi arriva dalla pagina «Commessa» vede anche le bolle ferme da più di sette giorni.
+export const giornoChiesto = parametri => {
+  const g = parametri && parametri.get('giorno');
+  return GIORNI.some(x => x.id === g) ? g : GIORNO_INIZIALE;
+};
 // Testi della proposta 3A (ritorno del Designer del 15/12/2026, Percorso 3), col
 // ritocco obbligatorio: sotto il fornitore la fase resta, il numero di righe no.
 export const FRASI_BOLLE = {
@@ -444,13 +449,13 @@ export const FRASI_BOLLE = {
   fornitori: 'Fornitori',
 };
 // «Da registrare»: arrivata o in lavorazione.
-const DA_REGISTRARE = ['Nuova', 'Proposta'];
+export const DA_REGISTRARE = ['Nuova', 'Proposta'];
 // L'ordine della colonna «Stato»: le eccezioni insieme, in cima al primo tocco; poi ciò che non si
 // riconosce e per ultime le registrate.
 const ORDINE_STATI = ['Nuova', 'Proposta', 'Scartata', 'Annullata', '', 'Lavorata'];
 const ordineStato = stato => ORDINE_STATI.indexOf(ORDINE_STATI.includes(stato) ? stato : '');
 // «05/12 alle 09:14» (ora di Roma); senza ora, «05/12».
-function giornoMeseOra(iso) {
+export function giornoMeseOra(iso) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '';
   const p = Object.fromEntries(new Intl.DateTimeFormat('it-IT', {

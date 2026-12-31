@@ -26,7 +26,7 @@ import { vistaConfigura, vistaCondividi, configurazione } from './configurazione
 import { collegaDettatura } from './dettatura.js';
 import { preparaFoto } from './immagini.js';
 import { impostazioniApp, scappaHtml } from '../../core/impostazioni.js';
-import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona, esterno } from '../../core/accesso.js';
+import { personaDelDispositivo, haRuolo, moduloAcceso, tipoDispositivo, supervisiona, esterno, RIFIUTI_LETTURA } from '../../core/accesso.js';
 import { naviga } from '../../core/router.js';
 import { daPc } from '../../core/schermo.js';
 import { riquadroRiepilogo, MASSIME_RIGHE } from '../../core/home.js';
@@ -297,6 +297,19 @@ async function statoAttuale() {
   return { passi, elenco, segnalazioni: segnalazioniDelTelefono(elenco.segnalazioni, passi, elenco.lettoIl) };
 }
 
+// L'elenco riletto adesso, con ciò che il telefono non ha ancora mandato (dalla 0.84.0, pagina «Commessa»). Se non
+// si legge è un errore: la copia salvata la mostra il modulo, che dice di quando è.
+export async function segnalazioniRilette() {
+  try {
+    await invio.leggiElenco();
+  } catch (e) {
+    if (e.message === RIFIUTI_LETTURA.modulo_spento) e.caso = 'modulo_spento';
+    throw e;
+  }
+  avvisaBarra();
+  return (await statoAttuale()).segnalazioni;
+}
+
 // --- In cima all'app: «Tocca a te» --------------------------------------------
 // La Home da PC chiama questa funzione per ogni zona. Disegna subito con
 // l'ultimo elenco salvato, poi lo rilegge dal server e ridisegna. Dalla 0.66.5
@@ -431,7 +444,7 @@ export function sintesiToccaATe(mie) {
   return `${quante} ${dove}${ferma}`;
 }
 
-function fraseAttesa(u) {
+export function fraseAttesa(u) {
   if (u.livello === 'invio') return 'in invio';
   if (u.giorni === null) return '';
   if (u.livello === 'normale') return fraseGiorni(u.giorni);

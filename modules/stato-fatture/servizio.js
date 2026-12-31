@@ -20,6 +20,7 @@ import { testoDaFirmare } from './firma.js';
 import { nascondiTecnico, FRASE_ELENCO_NON_AGGIORNATO } from '../../core/tecnico.js';
 import { aDavanti } from '../../core/parole.js';
 import { codiceValido } from '../../core/cantieri.js';
+import { paginaCommessa } from '../../core/pagina-commessa.js';
 import { scappaHtml } from '../../core/impostazioni.js';
 
 const CHIAVE_STATO = 'llitalia.statoFatture';
@@ -58,10 +59,11 @@ export const clicSemplice = ev => ev.button === 0 && !ev.ctrlKey && !ev.metaKey 
 // Un nome o un numero che porta alla sua pagina: tutto l'aspetto sta qui e nella classe. Senza indirizzo resta testo.
 export const collegamento = (testo, href, classe) => (href && testo ? `<a class="${classe}" href="${scappaHtml(href)}">${scappaHtml(testo)}<span class="${classe}-segno"></span></a>` : scappaHtml(testo));
 
-// Le commesse di una fattura («BRU, MNG»): ogni codice che l'app conosce porta allo Stato fatture del cantiere.
+// Le commesse di una fattura («BRU, MNG»): ogni codice che l'app conosce porta alla pagina «Commessa» (dalla 0.84.0),
+// o allo Stato fatture del cantiere per chi ha solo quello.
 export function commesseCollegate(testo, classe) {
   return String(testo || '').split(/([A-Za-z0-9.]+)/).map(x => (codiceValido(x)
-    ? collegamento(x, `#/stato-fatture?cantiere=${encodeURIComponent(x)}`, classe) : scappaHtml(x))).join('');
+    ? collegamento(x, paginaCommessa(x) || `#/stato-fatture?cantiere=${encodeURIComponent(x)}`, classe) : scappaHtml(x))).join('');
 }
 
 // --- Le scelte del filtro «Stato» (dalla 0.58.1), in quest'ordine, dopo

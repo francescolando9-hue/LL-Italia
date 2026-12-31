@@ -2,6 +2,7 @@
 // Tavole del Designer del 30/12/2026 (202612301509). Le righe le prepara `dati.js`.
 import { scappaHtml as e } from '../../core/impostazioni.js';
 import { segnoStato } from '../stato-fatture/index.js';
+import { segnoBolla } from '../magazzino/stati.js';
 import { altri } from './dati.js';
 
 export const IN_VISTA = 3;
@@ -19,16 +20,19 @@ export function assicuraStilePagine() {
 const COLORI = {
   Passata: 'attesa', 'Da pagare': 'attesa', 'Autorizzata, ancora da pagare': 'grigio', Scaduta: 'rosso', 'Scaduta, autorizzata': 'rosso', 'Scaduta, da decidere': 'rosso',
 };
-const pillola = p => (p ? `<span class="pu-pillola pu-${COLORI[p] || 'grigio'}">${segnoStato(p)}${e(p)}</span>` : '');
+const pillola = ({ pillola: p, tono, bolla }) => (p ? `<span class="pu-pillola pu-${tono || COLORI[p] || 'grigio'}">${bolla ? segnoBolla(bolla) : segnoStato(p)}${e(p)}</span>` : '');
+const pezzo = m => (m.forte ? `<b>${e(m.testo)}</b>` : e(m));
 
 export function rigaHtml(r) {
-  const dentro = `<span><span class="pu-uno"><b>${e(r.titolo)}</b>${pillola(r.pillola)}</span>${r.cosa ? `<span class="pu-cosa">${e(r.cosa)}</span>` : ''}
-    <span class="pu-meta">${r.meta.map(m => `<span class="pu-nb">${e(m)}</span>`).join(' · ')}</span></span>`;
+  const dentro = `<span><span class="pu-uno"><b>${e(r.titolo)}</b>${pillola(r)}</span>${r.cosa ? `<span class="pu-cosa">${e(r.cosa)}</span>` : ''}
+    <span class="pu-meta">${r.meta.map(m => `<span class="pu-nb">${pezzo(m)}</span>`).join(' · ')}</span></span>`;
   if (!r.href) return `<div class="pu-riga pu-ferma">${dentro}</div>`;
   return `<a class="pu-riga" href="${e(r.href)}"${r.fuori ? ' target="_blank" rel="noopener noreferrer"' : ''}>${dentro}<span class="pu-va" aria-hidden="true">›</span></a>`;
 }
 
-// Le righe di un riquadro letto: le prime tre e quante restano, o tutte.
+// Le righe di un riquadro letto: le prime tre e quante restano, o tutte. `senzaQuanti`: che ce ne sono altre si
+// dice, quante no. `eccezioni(nascoste)`: che cosa di importante sta fra quelle che non si vedono; con l'elenco
+// tagliato (`quanti` null) non si chiede, perché le nascoste non sono tutte.
 export function righeHtml(dati, { tutte = false } = {}) {
   if (dati.righe.length === 0) {
     const { porta } = dati;
@@ -36,12 +40,14 @@ export function righeHtml(dati, { tutte = false } = {}) {
   }
   const viste = tutte ? dati.righe : dati.righe.slice(0, IN_VISTA);
   const restano = dati.quanti === null ? null : dati.quanti - viste.length;
-  const coda = altri(restano, dati.genere);
+  const nascoste = dati.righe.slice(viste.length);
+  const coda = altri(dati.senzaQuanti && restano ? null : restano, dati.genere)
+    + (restano && dati.eccezioni ? dati.eccezioni(nascoste) : '');
   return `${viste.map(rigaHtml).join('')}${coda ? `<p class="pu-altri">${e(coda)}</p>` : ''}`;
 }
 
 // `numero`: quante ce ne sono, accanto al titolo; solo per ciò che è da fare, e mai zero.
-// Senza `href` il titolo è testo.
-export const titoloHtml = (titolo, href, numero = null) => (!href ? `<h2><span class="pu-capo pu-capo-testo">${e(titolo)}</span></h2>` : `<h2><a class="pu-capo" href="${e(href)}"><span><span class="pu-nome">${e(titolo)}</span>${numero ? `<small> · ${numero}</small>` : ''} ›</span></a></h2>`);
+// Senza `href` il titolo è testo. `h`: h3 dove i riquadri stanno sotto un titolo di parte.
+export const titoloHtml = (titolo, href, numero = null, h = 'h2') => (!href ? `<${h}><span class="pu-capo pu-capo-testo">${e(titolo)}</span></${h}>` : `<${h}><a class="pu-capo" href="${e(href)}"><span><span class="pu-nome">${e(titolo)}</span>${numero ? `<small> · ${numero}</small>` : ''} ›</span></a></${h}>`);
 export const erroreHtml = frase => `<div class="pu-errore" role="alert"><span>${e(frase)}</span><button type="button" class="btn btn-secondario pu-riprova">Riprova</button></div>`;
 export const ATTESA = '<p class="pu-vuoto">Sto leggendo…</p>';
